@@ -1,0 +1,72 @@
+{% macro render_emotion_day(day, eyebrow, title, selected=false) %}
+  <article class="emotion-day{% if selected %} selected-day{% endif %}">
+    <header>
+      <div><small>{{ eyebrow }}</small><h3>{{ title }}</h3></div>
+      <span>{{ day.date }}</span>
+    </header>
+    {% if day.available %}
+      {% set breadth_total = day.tradable_total if day.tradable_total else (day.up_count + day.flat_count + day.down_count) %}
+      <span class="quality-badge {{ day.quality_status }}">{{ day.quality_label }}</span>
+      <div class="emotion-primary">
+        <div class="rating-score"><span>情绪评级</span><strong>{{ day.rating_text }}</strong><small>{{ day.rating_label }} · 5分制</small></div>
+        <div class="effect-score"><span>赚钱效应</span><strong>{{ day.money_effect_text }}</strong><small>红绿家数口径，不含平盘</small></div>
+      </div>
+
+      <div class="emotion-breadth" aria-label="{{ day.date }} 市场宽度：红盘 {{ day.up_count }}，平盘 {{ day.flat_count }}，绿盘 {{ day.down_count }}">
+        <div class="emotion-breadth-heading"><b>市场宽度</b><span>可统计 {{ breadth_total }} 家</span></div>
+        <div class="emotion-breadth-track" role="img" aria-label="红盘、平盘、绿盘占比">
+          <i class="breadth-up" style="width:{{ (day.up_count / breadth_total * 100)|round(2) if breadth_total else 0 }}%"></i>
+          <i class="breadth-flat" style="width:{{ (day.flat_count / breadth_total * 100)|round(2) if breadth_total else 0 }}%"></i>
+          <i class="breadth-down" style="width:{{ (day.down_count / breadth_total * 100)|round(2) if breadth_total else 0 }}%"></i>
+        </div>
+        <div class="emotion-breadth-values">
+          <span class="up"><i></i><em>红盘</em><b>{{ day.up_count }}</b><small>{{ (day.up_count / breadth_total * 100)|round(1) if breadth_total else 0 }}%</small></span>
+          <span class="flat"><i></i><em>平盘</em><b>{{ day.flat_count }}</b><small>{{ (day.flat_count / breadth_total * 100)|round(1) if breadth_total else 0 }}%</small></span>
+          <span class="down"><i></i><em>绿盘</em><b>{{ day.down_count }}</b><small>{{ (day.down_count / breadth_total * 100)|round(1) if breadth_total else 0 }}%</small></span>
+        </div>
+      </div>
+
+      <div class="emotion-events" aria-label="涨跌停与连板强度">
+        <div class="emotion-event limit-up"><div><small>涨停</small><b>{{ day.total }}</b></div></div>
+        <div class="emotion-event limit-down"><div><small>跌停</small><b>{{ day.limit_down_count }}</b></div></div>
+        <div class="emotion-event broken"><div><small>{{ '炸板' if day.broken_source == 'official' else '触板未封（估）' }}</small><b>{{ day.broken_count }}</b></div></div>
+        <div class="emotion-event ceiling"><div><small>最高板</small><b>{{ day.highest }}<em>板</em></b></div></div>
+      </div>
+      <div class="emotion-support">
+        <span>连板股 <b>{{ day.multi }}</b></span>
+        <span>10点前封板 <b>{{ day.early }}</b><small>占涨停 {{ day.early_rate }}%</small></span>
+        <span>两市成交额 <b>{{ day.turnover_text if day.turnover_text else '—' }}</b>{% if day.turnover_ratio is not none %}<small>量比 {{ day.turnover_ratio }}%</small>{% endif %}{% if day.turnover_change_pct is not none %}<small class="{{ 'up' if day.turnover_change_pct > 0 else 'down' if day.turnover_change_pct < 0 else '' }}">较上日{{ '+' if day.turnover_change_pct > 0 else '' }}{{ day.turnover_change_pct }}%</small>{% endif %}</span>
+      </div>
+    {% else %}
+      <div class="emotion-unavailable"><b>{{ day.empty_message }}</b><span>可前往市场情绪页查看详细结构</span></div>
+    {% endif %}
+  </article>
+{% endmacro %}
+
+<section class="emotion-compare panel" aria-label="决策基准交易日与对照交易日情绪比较">
+  <div class="panel-title emotion-compare-title">
+    <div><span class="section-index">00</span><div><h2>情绪对照</h2><p>最近定稿基准与当前可用市场状态 · 支撑今日决策</p></div></div>
+    <span class="emotion-change {{ view.emotion.change.tone }}">{{ view.emotion.change.label }}</span>
+  </div>
+  <div class="emotion-compare-grid">
+    {% set previous = view.emotion.previous %}
+    {% set selected = view.emotion.selected %}
+    {{ render_emotion_day(previous, '对照收盘', '对照交易日') }}
+
+    <div class="emotion-transition {{ view.emotion.change.tone }}" aria-label="{{ view.emotion.change.label }}">
+      <span>→</span>
+      <b>{{ view.emotion.change.label }}</b>
+      {% if view.emotion.change.rating_delta is not none %}
+        <small>评级 {{ '%+.1f'|format(view.emotion.change.rating_delta) }} · 赚钱效应 {{ '%+.1f'|format(view.emotion.change.effect_delta) }} 个百分点</small>
+      {% else %}
+        <small>等待两日完整数据</small>
+      {% endif %}
+    </div>
+
+    {{ render_emotion_day(selected,
+      '盘中实时' if view.session.is_trading_day and selected.date == view.session.today and view.emotion.is_live else '最近定稿',
+      '当前交易日' if view.session.is_trading_day and selected.date == view.session.today else '决策基准日',
+      true) }}
+  </div>
+  <p class="emotion-method">赚钱效应＝红盘 ÷（红盘＋绿盘）；情绪评级为 1–5 分。快照定稿直接采用同花顺涨跌幅；“炸板”为同花顺官方涨停统计的涨停打开家数，没有官方统计的日期改用按日线 OHLC 估算的“触板未封（估）”。历史红绿平盘按前复权高精度序列重建，跌停同样是日线近似口径。</p>
+</section>

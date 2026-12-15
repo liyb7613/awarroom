@@ -1,0 +1,29 @@
+<article id="test-data-backup" class="panel test-data-backup-panel">
+  <div class="panel-title">
+    <div><span class="section-index">10</span><div><h2>测试数据保护</h2><p>测试前保存整个系统状态，测试后一步恢复</p></div></div>
+    <span class="test-backup-badge {{ 'ready' if test_backup.available else 'empty' }}">{{ '基线可用' if test_backup.available else '尚无基线' }}</span>
+  </div>
+  {% if backup_message %}<div class="feedback-message success">{{ backup_message }}</div>{% endif %}
+  {% if backup_error %}<div class="feedback-message error" role="alert">{{ backup_error }}</div>{% endif %}
+  <div class="test-backup-layout">
+    <section>
+      <small>测试基线</small>
+      <b>{{ test_backup.saved_at or '尚未保存' }}</b>
+      <span>{{ test_backup.filename }}{% if test_backup.available %} · {{ test_backup.size_mb }} MB{% endif %}</span>
+      <p>包含计划、复盘、快照、账户、持仓和成交。测试期间新增或修改的全部项目数据都会在恢复时回到该时点。</p>
+    </section>
+    <div class="test-backup-actions">
+      <form method="post" action="/settings/test-backup/create">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <div><b>第一步：保存测试基线</b><small>建议每次开始测试前执行；再次保存会更新基线。</small></div>
+        <button class="secondary-button" type="submit">保存当前状态</button>
+      </form>
+      <form method="post" action="/settings/test-backup/restore" class="restore-action">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <label><input type="checkbox" name="confirm_restore" value="yes" required><span>确认放弃基线之后的测试修改</span></label>
+        <div><b>第二步：恢复测试基线</b><small>恢复前会自动保留一份现场备份，仍可人工找回。</small></div>
+        <button class="danger-button" type="submit" {% if not test_backup.available %}disabled{% endif %}>恢复测试基线</button>
+      </form>
+    </div>
+  </div>
+</article>

@@ -1,0 +1,34 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article id="daily-trade-review-panel" class="panel daily-trade-review-panel" aria-label="{{ trade_review.trade_date }} 当日成交与个股复盘">
+  <div class="panel-title trade-review-title">
+    <div><span class="section-index">03</span><div><h2>当日成交与个股复盘</h2><p>{{ trade_review.trade_date }} · 成交事实自动归档，只填写对自己操作的评价</p></div></div>
+    <div class="trade-review-title-actions">
+      {% if trade_review.stock_count %}<button class="privacy-toggle trade-review-privacy" type="button" data-privacy-toggle aria-pressed="false"><span aria-hidden="true">◉</span><b data-privacy-label>显示金额</b></button><div class="trade-review-progress {{ 'complete' if trade_review.all_completed else '' }}" id="trade-review-progress"><b>{{ trade_review.completed_count }}/{{ trade_review.stock_count }}</b><span>个股已复盘</span></div>{% endif %}
+    </div>
+  </div>
+
+  {% if trade_review.stock_count %}
+  <div class="trade-day-metrics" aria-label="当日成交摘要">
+    <div><small>成交笔数</small><b>{{ trade_review.execution_count }}</b><span>{{ trade_review.stock_count }} 只股票</span></div>
+    <div><small>买 / 卖</small><b>{{ trade_review.buy_count }} / {{ trade_review.sell_count }}</b><span>买入笔数 / 卖出笔数</span></div>
+    <div><small>手续费</small><b data-sensitive-value>¥ {{ trade_review.total_fees|money }}</b><span>当日有效成交费用</span></div>
+    <div class="{{ 'positive' if trade_review.realized_pnl > 0 else 'negative' if trade_review.realized_pnl < 0 else '' }}"><small>已实现盈亏</small><b data-sensitive-value>¥ {{ trade_review.realized_pnl|money(signed=True) }}</b><span>仅统计已实现部分</span></div>
+  </div>
+
+  {% if trade_review.us_stock_enabled and trade_review.us_summary and trade_review.us_summary.stock_count %}
+  <div class="trade-day-metrics-us-label">美股记账 · 独立美元统计，不与上方人民币数字合并</div>
+  <div class="trade-day-metrics trade-day-metrics-us" aria-label="当日美股成交摘要">
+    <div><small>美股成交</small><b>{{ trade_review.us_summary.execution_count }}</b><span>{{ trade_review.us_summary.stock_count }} 只股票</span></div>
+    <div><small>买 / 卖</small><b>{{ trade_review.us_summary.buy_count }} / {{ trade_review.us_summary.sell_count }}</b><span>买入笔数 / 卖出笔数</span></div>
+    <div><small>手续费</small><b data-sensitive-value>$ {{ trade_review.us_summary.total_fees|money }}</b><span>当日有效成交费用</span></div>
+    <div class="{{ 'positive' if trade_review.us_summary.realized_pnl > 0 else 'negative' if trade_review.us_summary.realized_pnl < 0 else '' }}"><small>已实现盈亏</small><b data-sensitive-value>$ {{ trade_review.us_summary.realized_pnl|money(signed=True) }}</b><span>仅统计已实现部分</span></div>
+  </div>
+  {% endif %}
+
+  <div class="stock-review-list">
+    {% for item in trade_review['items'] %}{% include "partials/_stock_review_card.html" %}{% endfor %}
+  </div>
+  {% else %}
+  <div class="trade-review-empty"><span>○</span><div><b>当日没有有效成交</b><small>盘中观察仍保留在上方决策记录中；没有成交就不生成个股操作复盘任务。</small></div></div>
+  {% endif %}
+</article>

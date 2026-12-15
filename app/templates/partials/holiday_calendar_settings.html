@@ -1,0 +1,21 @@
+<article id="holiday-calendar-settings" class="panel">
+  <div class="panel-title">
+    <div><span class="section-index">02</span><div><h2>节假日名单</h2><p>补上官方交易日历查不到的未来假期，避免跨假期时把休市日算成交易日</p></div></div>
+    <span class="feature-state {{ 'ready' if holiday_calendar.is_covering_ahead else 'paused' }}">{{ '覆盖到 ' + holiday_calendar.max_known_date if holiday_calendar.max_known_date else '尚未导入' }}</span>
+  </div>
+  {% if holiday_message %}<div class="feedback-message success">{{ holiday_message }}</div>{% endif %}
+  {% if holiday_error %}<div class="feedback-message error" role="alert">{{ holiday_error }}</div>{% endif %}
+  <p class="settings-inline-note">
+    官方交易日历接口本身只给"过去一年到今天"的历史数据，不包含任何未来日期，没有参数可以要到未来数据。系统自带一份名单（目前收录到 2027 年国庆），站点启动时如果发现自己的名单比自带的旧或者是空的，会自动换成自带的。国务院一般每年11-12月才公布下一年的具体安排，自带名单会随之更新；在那之前也可以把节假日安排（元旦/春节/清明/劳动节/端午/中秋/国庆）贴到下面手动替换，任何来源都可以。手动导入的名单如果比自带的更远，不会被自动覆盖。
+  </p>
+  <div class="settings-data-list">
+    <div><span>已知覆盖至</span><b>{{ holiday_calendar.max_known_date or '—' }}</b><small>超过这个日期的节假日判断会退回"只躲周末"，并在相关页面提示</small></div>
+    <div><span>当前收录天数</span><b>{{ holiday_calendar.count }}</b><small>{{ holiday_calendar.synced_at or '尚未导入过' }}</small></div>
+  </div>
+  <form method="post" action="/settings/holiday-calendar/import"
+        hx-post="/settings/holiday-calendar/import" hx-target="#holiday-calendar-settings" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <label class="holiday-import-field"><span>节假日列表</span><textarea name="holiday_text" rows="6" maxlength="6000" placeholder="一行一条，日期后面可以跟名称，例如：&#10;2026-10-01 国庆节&#10;2026-10-02,国庆节&#10;2026-10-03"></textarea><small>整份替换现有名单；空行和 # 开头的行会被忽略</small></label>
+    <div class="holiday-import-footer"><button class="primary-button" type="submit">导入并替换名单</button></div>
+  </form>
+</article>

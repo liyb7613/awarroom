@@ -1,0 +1,55 @@
+<article id="session-review-panel" class="panel session-review-panel" aria-label="{{ session_review.trade_date }} 盘后复盘">
+  <div class="panel-title session-review-title">
+    <div><span class="section-index">04</span><div><h2>盘后综合复盘</h2><p>{{ session_review.trade_date }} · 汇总市场、执行与个股操作，不与下一交易日计划混存</p></div></div>
+    <div class="review-state-group">
+      {% if session_review.is_backfill %}<span class="review-backfill-badge">补录</span>{% endif %}
+      <span class="review-status status-{{ session_review.status }}">{{ session_review.status_label }}</span>
+    </div>
+  </div>
+
+  {% if review_message %}<div class="feedback-message success">{{ review_message }}</div>{% endif %}
+  {% if review_error %}<div class="feedback-message error" role="alert">{{ review_error }}</div>{% endif %}
+
+  {% if not archive.is_review_available %}
+  <div class="review-not-ready">
+    <span>⌁</span><div><b>交易日尚未结束</b><small>现在可以先保存草稿；收盘后才能标记为完成，避免盘中结论冒充盘后复盘。</small></div>
+  </div>
+  {% endif %}
+
+  {% if session_review.is_skipped %}
+  <div class="review-skipped-note"><b>该交易日已标记跳过</b><span>{{ session_review.skip_reason or '没有填写跳过原因' }}</span><small>跳过不会删除当天计划和盘中记录，下面仍可重新填写并完成复盘。</small></div>
+  {% endif %}
+
+  {% if not archive.is_future %}<form class="session-review-form" method="post" action="/review-plan/session-review"
+        hx-post="/review-plan/session-review" hx-target="#session-review-panel" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <input type="hidden" name="trade_date" value="{{ session_review.trade_date }}">
+    <label class="review-field execution"><span>执行评价</span><small>今天是否按计划执行？偏离发生在哪里？</small><textarea name="execution_assessment" maxlength="1500" rows="3" placeholder="例如：按计划等待确认，但尾盘出现一次计划外追涨">{{ session_review.execution_assessment }}</textarea></label>
+    <div class="review-two-column">
+      <label class="review-field positive"><span>做对了什么</span><textarea name="did_well" maxlength="1500" rows="3" placeholder="保留值得重复的判断和动作">{{ session_review.did_well }}</textarea></label>
+      <label class="review-field negative"><span>需要改进</span><textarea name="needs_improvement" maxlength="1500" rows="3" placeholder="记录错误、冲动和纪律问题">{{ session_review.needs_improvement }}</textarea></label>
+    </div>
+    <label class="review-field lesson"><span>核心教训</span><small>完成复盘时必填，作为以后统计和检索的主要结论。</small><textarea name="lesson" maxlength="1500" rows="3" placeholder="今天最值得记住的一条经验是什么？">{{ session_review.lesson }}</textarea></label>
+    <label class="review-field next"><span>给下一交易日的提醒</span><small>这是引用依据，不会自动变成下一日计划。</small><textarea name="next_day_note" maxlength="1500" rows="2" placeholder="下一交易日最需要防范或关注什么？">{{ session_review.next_day_note }}</textarea></label>
+    <div class="session-review-actions">
+      {% if session_review.updated_time %}<span>最近保存 {{ session_review.updated_time }}{% if session_review.is_backfill %} · 历史补录{% endif %}</span>{% else %}<span>尚未保存</span>{% endif %}
+      <div>
+        <button class="secondary-button" type="submit" name="review_status" value="draft">保存草稿</button>
+        <button class="primary-button" type="submit" name="review_status" value="completed" {% if not archive.is_review_available %}title="收盘后才可完成"{% endif %}>完成复盘</button>
+      </div>
+    </div>
+  </form>{% else %}<div class="review-future-locked"><b>盘后复盘将在交易日结束后开放</b><span>你现在只需要完成上方的当日交易计划。</span></div>{% endif %}
+
+  {% if archive.is_review_available and not session_review.is_completed %}
+  <details class="review-skip-control">
+    <summary>这一天确实不准备复盘</summary>
+    <form method="post" action="/review-plan/session-review/skip"
+          hx-post="/review-plan/session-review/skip" hx-target="#session-review-panel" hx-swap="outerHTML">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <input type="hidden" name="trade_date" value="{{ session_review.trade_date }}">
+      <label><span>跳过原因（可选）</span><input name="skip_reason" maxlength="500" value="{{ session_review.skip_reason }}" placeholder="例如：当天未交易，仅保留市场记录"></label>
+      <button class="danger-button" type="submit" hx-confirm="确定将这一天标记为跳过吗？以后仍可重新补做。">标记跳过</button>
+    </form>
+  </details>
+  {% endif %}
+</article>

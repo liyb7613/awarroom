@@ -1,0 +1,71 @@
+<article id="personal-data-reset" class="panel personal-data-reset-panel">
+  <div class="panel-title personal-reset-title">
+    <div><span class="section-index">13</span><div><h2>个人数据与初始化</h2><p>只清理计划、记录、研究、自选浏览与图表标注，不触碰市场数据</p></div></div>
+    <span class="personal-reset-badge {{ 'clean' if personal_data.record_count == 0 else '' }}">{{ '首次使用状态' if personal_data.record_count == 0 else personal_data.record_count ~ ' 条个人记录' }}</span>
+  </div>
+
+  {% if personal_data_message %}<div class="feedback-message success" role="status">{{ personal_data_message }}</div>{% endif %}
+  {% if personal_data_error %}<div class="feedback-message error" role="alert">{{ personal_data_error }}</div>{% endif %}
+
+  {% if personal_data.needs_account_setup %}
+  <div class="personal-onboarding-note"><span>!</span><div><b>当前处于首次使用状态</b><small>请先在上方“交易账户与费用”中配置券商和真实费率，再登记逐笔成交。</small></div><a href="#portfolio-settings">配置账户</a></div>
+  {% endif %}
+
+  <div class="personal-data-boundary">
+    <section>
+      <header><small>将被清理</small><b>个人使用数据</b></header>
+      <div class="personal-data-groups">
+        {% for group in personal_data.groups %}<span><small>{{ group.label }}</small><b>{{ group.count }}</b><em>条</em></span>{% endfor %}
+      </div>
+    </section>
+    <section class="preserved">
+      <header><small>会保留</small><b>市场与行情数据</b></header>
+      <p>同花顺行情库、交易日历、市场快照、涨停池、题材强度、趋势广度和日终结算记录均不会被清理。</p>
+      <span>显式个人表白名单 · 市场表不参与操作</span>
+    </section>
+  </div>
+
+  <div class="personal-reset-actions">
+    <details class="personal-reset-action recoverable">
+      <summary><span>01</span><div><b>重新开始（可恢复）</b><small>先自动保存恢复点，再清空全部个人记录和账户设置。</small></div><em>展开操作⌄</em></summary>
+      <form method="post" action="/settings/personal-data/reset">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <input type="hidden" name="reset_mode" value="restart">
+        <div class="personal-reset-warning"><b>执行后会发生什么</b><p>个人记录归零，账户恢复为“待配置”，市场数据保留；可使用下方恢复点找回。</p></div>
+        <label class="personal-confirm-check"><input type="checkbox" name="confirm_reset" value="yes" required><span>我确认初始化全部个人数据</span></label>
+        <label><span>请输入“重新开始”</span><input name="confirmation_phrase" autocomplete="off" required placeholder="重新开始"></label>
+        <button class="danger-button" type="submit">创建恢复点并初始化</button>
+      </form>
+    </details>
+
+    <details class="personal-reset-action transfer">
+      <summary><span>02</span><div><b>彻底清空（不可恢复）</b><small>清空个人数据，并删除 {{ personal_data.backup_count }} 份可能含个人信息的本地数据库备份。</small></div><em>展开操作⌄</em></summary>
+      <form method="post" action="/settings/personal-data/reset">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <input type="hidden" name="reset_mode" value="transfer">
+        <div class="personal-reset-warning critical"><b>这是不可恢复的彻底清空操作</b><p>执行后系统内不会保留原用户的计划、交易、研究档案或本地恢复备份。</p></div>
+        <label class="personal-confirm-check"><input type="checkbox" name="confirm_reset" value="yes" required><span>我确认初始化全部个人数据</span></label>
+        <label class="personal-confirm-check"><input type="checkbox" name="confirm_backup_purge" value="yes" required><span>我确认永久删除全部本地数据库备份</span></label>
+        <label><span>请输入“彻底清空”</span><input name="confirmation_phrase" autocomplete="off" required placeholder="彻底清空"></label>
+        <button class="danger-button critical" type="submit">彻底清空并删除备份</button>
+      </form>
+    </details>
+
+    <section class="personal-recovery-card {{ 'available' if personal_data.recovery.available else '' }}">
+      <div><small>最近恢复点</small><b>{{ personal_data.recovery.saved_at or '暂无个人恢复点' }}</b><span>{% if personal_data.recovery.available %}{{ personal_data.recovery.filename }} · {{ personal_data.recovery.size_mb }} MB{% else %}执行“重新开始”时自动创建{% endif %}</span></div>
+      {% if personal_data.recovery.available %}
+      <details>
+        <summary>恢复个人数据</summary>
+        <form method="post" action="/settings/personal-data/restore">
+          <input type="hidden" name="form_token" value="{{ form_token }}">
+          <label class="personal-confirm-check"><input type="checkbox" name="confirm_restore_personal" value="yes" required><span>确认用恢复点覆盖当前个人数据</span></label>
+          <label><span>请输入“恢复个人数据”</span><input name="confirmation_phrase" autocomplete="off" required placeholder="恢复个人数据"></label>
+          <button class="secondary-button" type="submit">确认恢复</button>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+  </div>
+
+  <p class="personal-reset-footnote">真正移交电脑、项目目录或 VPS 时，还应另外退出或更换 hithink-finance / 同花顺接口凭据；本功能不会读取或展示 API Key。</p>
+</article>

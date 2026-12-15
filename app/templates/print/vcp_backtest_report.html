@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>VCP 形态回测报告 · {{ generated_at }}</title>
+<style>
+  :root {
+    --ink: #1b2430;
+    --muted: #6b7784;
+    --faint: #94a0ab;
+    --line: #dde3e8;
+    --paper: #ffffff;
+    --panel: #f6f8fa;
+    --accent: #0f5d52;
+    --accent-soft: #e6f1ef;
+    --red: #b8362f;
+    --green: #1f7a4d;
+    /* Same VPS-font fix as monthly_review.html -- this renders via headless
+       Chromium on the VPS, where none of the Apple/Windows names below
+       exist, so both stacks used to fall through to Chromium's own
+       substitution (landing every number on the same single-weight CJK
+       face as the Chinese text, faux-bolded, never designed for tabular
+       digits). Named explicitly instead of left to fallback luck; see that
+       file's own comment for the full story. */
+    --mono: "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: "Alibaba PuHuiTi", "Noto Sans CJK SC", -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  body { font-size: 12px; line-height: 1.55; overflow-wrap: break-word; word-break: break-word; }
+  h1, h2 { margin: 0; font-family: var(--sans); }
+  p { margin: 0; }
+  .eyebrow { font: 9px var(--mono); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+
+  .cover { padding-bottom: 14px; margin-bottom: 20px; border-bottom: 2px solid var(--ink); display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  .cover-title h1 { font-size: 24px; letter-spacing: -.02em; font-weight: 700; }
+  .cover-title .subtitle { margin-top: 5px; color: var(--muted); font-size: 11.5px; }
+  .cover-meta { text-align: right; flex: none; }
+  .cover-meta .generated { font: 10px var(--mono); color: var(--faint); }
+  .cover-meta .coverage { margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+
+  section { margin-bottom: 20px; }
+  .section-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 9px; }
+  .section-index { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 5px; background: var(--ink); color: var(--paper); font: 10px var(--mono); font-weight: 700; flex: none; }
+  .section-head h2 { font-size: 14.5px; font-weight: 700; }
+  .section-head small { color: var(--muted); font-size: 10.5px; }
+
+  .summary-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .summary-grid h3 { font-size: 11.5px; font-weight: 700; margin-bottom: 2px; }
+  .summary-grid .entry-hint { color: var(--muted); font-size: 9.5px; margin-bottom: 6px; }
+
+  table.report-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
+  table.report-table th { text-align: right; font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 4px 8px; border-bottom: 1px solid var(--ink); }
+  table.report-table th:first-child, table.report-table td:first-child { text-align: left; }
+  table.report-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: right; }
+  .value-up { color: var(--red); }
+  .value-down { color: var(--green); }
+  .stock-id b { display: block; }
+  .stock-id small { color: var(--muted); font: 9.5px var(--mono); }
+  .faint { color: var(--faint); }
+  .empty-note { color: var(--faint); font-style: italic; padding: 10px 0; }
+
+  footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 9.5px; color: var(--faint); }
+</style>
+</head>
+<body>
+
+  <div class="cover">
+    <div class="cover-title">
+      <p class="eyebrow">VCP PATTERN BACKTEST REPORT</p>
+      <h1>VCP 形态回测报告</h1>
+      <p class="subtitle">{{ stock_count }} 只曾入选个股 · {{ episodes|length }} 段独立形态</p>
+    </div>
+    <div class="cover-meta">
+      <p class="generated">GENERATED {{ generated_at }}</p>
+      {% if coverage_start %}<p class="coverage">覆盖 {{ coverage_start }} 至 {{ coverage_end }}</p>{% endif %}
+    </div>
+  </div>
+
+  {% macro horizon_table(stats_by_horizon) %}
+  <table class="report-table">
+    <thead><tr><th>持有天数</th><th>样本数</th><th>胜率</th><th>平均收益</th><th>中位数收益</th></tr></thead>
+    <tbody>
+    {% for horizon, stats in stats_by_horizon.items() %}
+      <tr>
+        <td>{{ horizon }} 日</td>
+        {% if stats %}
+        <td>{{ stats.sample_count }}</td>
+        <td>{{ stats.win_rate_pct }}%</td>
+        <td class="{{ 'value-up' if stats.avg_return_pct > 0 else 'value-down' if stats.avg_return_pct < 0 else '' }}">{{ '+' if stats.avg_return_pct > 0 else '' }}{{ stats.avg_return_pct }}%</td>
+        <td class="{{ 'value-up' if stats.median_return_pct > 0 else 'value-down' if stats.median_return_pct < 0 else '' }}">{{ '+' if stats.median_return_pct > 0 else '' }}{{ stats.median_return_pct }}%</td>
+        {% else %}
+        <td colspan="4" class="faint">样本不足</td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endmacro %}
+
+  <section aria-label="统计摘要-不止损">
+    <div class="section-head"><span class="section-index">01</span><h2>统计摘要 · 不止损</h2><small>入选当天买入 vs 突破当天买入 · 硬扛到 5/10/20/30 个交易日</small></div>
+    <div class="summary-grid">
+      {% for entry_key, entry_label, entry_hint in [("flagged", "入选当天买入", "形态刚成形、还没突破就买入——更早，但可能买在假形态上"), ("breakout", "突破当天买入", "等价格真正收盘站上临界点才买入——更保守")] %}
+      <div>
+        <h3>{{ entry_label }}</h3>
+        <p class="entry-hint">{{ entry_hint }}</p>
+        {{ horizon_table(summary[entry_key]) }}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-label="统计摘要-止损模拟">
+    <div class="section-head"><span class="section-index">02</span><h2>统计摘要 · 模拟止损</h2><small>跌破临界点下方 3% 视为止损离场，而不是硬扛到期</small></div>
+    <div class="summary-grid">
+      {% for entry_key, entry_label, entry_hint in [("flagged", "入选当天买入", "形态刚成形、还没突破就买入——更早，但可能买在假形态上"), ("breakout", "突破当天买入", "等价格真正收盘站上临界点才买入——更保守")] %}
+      <div>
+        <h3>{{ entry_label }}</h3>
+        <p class="entry-hint">{{ entry_hint }}</p>
+        {{ horizon_table(summary_stopped[entry_key]) }}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-label="按收缩腿数拆分">
+    <div class="section-head"><span class="section-index">03</span><h2>按收缩腿数拆分</h2><small>突破买入 + 模拟止损 · 理论上腿数越多、形态越标准，表现应该越好</small></div>
+    <div class="summary-grid">
+      <div>
+        <h3>2 腿收缩</h3>
+        <p class="entry-hint">刚满足最低门槛的形态</p>
+        {{ horizon_table(summary_by_legs["2_legs"]) }}
+      </div>
+      <div>
+        <h3>3 腿及以上收缩</h3>
+        <p class="entry-hint">更典型、更标准的 VCP 形态</p>
+        {{ horizon_table(summary_by_legs["3plus_legs"]) }}
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="形态明细">
+    <div class="section-head"><span class="section-index">04</span><h2>形态明细</h2><small>按最近出现排序{% if episodes|length > episode_limit %}，仅显示最近 {{ episode_limit }} / 共 {{ episodes|length }} 段{% endif %}</small></div>
+    {% if episodes %}
+    <table class="report-table">
+      <thead><tr><th style="text-align:left">股票</th><th style="text-align:left">首次出现</th><th>收缩腿数</th><th style="text-align:left">临界点 / 突破</th><th>5日</th><th>10日</th><th>20日</th><th>30日</th></tr></thead>
+      <tbody>
+      {% for episode in episodes[:episode_limit] %}
+        <tr>
+          <td class="stock-id"><b>{{ episode.name }}</b><small>{{ episode.ticker }}</small></td>
+          <td>{{ episode.first_seen }}{% if episode.hit_count > 1 %}<br><small class="faint">持续 {{ episode.hit_count }} 天</small>{% endif %}</td>
+          <td>{{ episode.max_contraction_count }}</td>
+          <td>{{ ('¥' ~ '%.2f'|format(episode.pivot_price)) if episode.pivot_price else '—' }}<br><small class="faint">{{ (episode.breakout_date ~ ' 突破') if episode.breakout_date else '未突破' }}</small></td>
+          {% for horizon in [5, 10, 20, 30] %}
+          {% set value = episode.flagged.returns[horizon] if episode.flagged else none %}
+          <td class="{{ 'value-up' if value and value > 0 else 'value-down' if value and value < 0 else '' }}">{{ (('+' if value > 0 else '') ~ value ~ '%') if value is not none else '—' }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty-note">没有符合条件的历史形态。</p>{% endif %}
+  </section>
+
+  <footer>
+    <span>VCP 形态回测 · 本机 DuckDB · {{ trading_dates_covered }} 个交易日</span>
+    <span>仅供个人研究 · 非投资建议</span>
+  </footer>
+
+</body>
+</html>

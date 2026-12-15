@@ -1,0 +1,15 @@
+<article id="discipline-settings" class="panel discipline-settings-panel">
+  <div class="panel-title">
+    <div><span class="section-index">05</span><div><h2>纪律与提醒</h2><p>显示在今日总览日期条下方，改这里就会同步更新</p></div></div>
+  </div>
+  {% if discipline_message %}<div class="feedback-message success">{{ discipline_message }}</div>{% endif %}
+  {% if discipline_error %}<div class="feedback-message error" role="alert">{{ discipline_error }}</div>{% endif %}
+  <form method="post" action="/settings/discipline"
+        hx-post="/settings/discipline" hx-target="#discipline-settings" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <label class="settings-inline-field"><span>大字提示标题</span><input name="callout_headline" maxlength="200" value="{{ discipline.callout_headline }}" required placeholder="例如：没有机会，空仓就是最好的交易"></label>
+    <label class="settings-inline-field"><span>大字提示下方小字（可选）</span><input name="callout_subtext" maxlength="200" value="{{ discipline.callout_subtext }}" placeholder="例如：先确认计划，再登记真实成交"></label>
+    <label class="holiday-import-field"><span>编号纪律条款</span><textarea name="rules_text" rows="10" maxlength="4000" placeholder="一行一条，行首可加“主题｜”分组，例如：&#10;选股与计划｜计划外的股票不操作&#10;止损与止盈｜止损：其他类 -5%，盘中触及立即离场">{{ discipline.rules_text }}</textarea><small>一行一条，整份替换现有条款。行首写“主题｜”（如“止损与止盈｜”）会把同主题的条款归到一张卡片里；不写主题的归到“其他”。</small></label>
+    <div class="holiday-import-footer"><button class="primary-button" type="submit">保存纪律与提醒</button></div>
+  </form>
+</article>

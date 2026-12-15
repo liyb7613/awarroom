@@ -1,0 +1,32 @@
+{% import "partials/_quote_row_macros.html" as row_macros %}
+<div class="quote-watchlist-collection" data-quote-collection="colored" data-count="{{ colored_count }}" hidden>
+  {% if colored_groups %}
+  {% set n = colored_groups|length %}
+  {% if n == 1 %}
+    {% set stack_colors = [colored_groups[0].color] %}
+  {% elif n == 2 %}
+    {% set stack_colors = [colored_groups[0].color, colored_groups[1].color] %}
+  {% else %}
+    {% set stack_colors = [colored_groups[0].color, colored_groups[(n // 2)].color, colored_groups[n - 1].color] %}
+  {% endif %}
+  <div class="quote-subfilter-bar" data-subfilter-bar>
+    <div class="quote-subfilter-tags quote-subfilter-tags--scroll">
+      <button type="button" class="quote-subfilter-tag quote-subfilter-tag--all active" data-subfilter="__all__" title="全部">
+        <span class="quote-color-stack" aria-hidden="true">{% for c in stack_colors %}<i style="background:{{ c }}"></i>{% endfor %}</span>
+      </button>
+      {% for group in colored_groups %}
+      <button type="button" class="quote-subfilter-tag quote-subfilter-tag--color" data-subfilter="{{ group.color }}" title="{{ group['items']|length }} 只">
+        <i class="quote-color-swatch" style="background:{{ group.color }};color:{{ group.color }}"></i>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+  {% for group in colored_groups %}
+  <div class="quote-subfilter-panel" data-subfilter-panel="{{ group.color }}">
+    <ul class="quote-watchlist-list">
+      {% for item in group['items'] %}{{ row_macros.stock_row(item, active_ticker) }}{% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% else %}<p class="quote-watchlist-empty">还没有标记颜色的股票，点击行首的圆点即可标记</p>{% endif %}
+</div>

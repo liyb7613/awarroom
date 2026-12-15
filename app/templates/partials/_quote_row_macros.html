@@ -1,0 +1,9 @@
+{% macro stock_row(item, active_ticker) %}
+<li>
+  <a href="/quote/{{ item.ticker }}" data-quote-switch data-ticker="{{ item.ticker }}" class="{{ 'is-active' if item.ticker == active_ticker else '' }}">
+    <i class="quote-color-ribbon" data-color="{{ item.color or '' }}" style="{% if item.color %}background:{{ item.color }}{% endif %}" aria-hidden="true"></i>
+    <span class="quote-watchlist-name"><b class="quote-plan-name-line"><span class="quote-plan-name-text">{{ item.stock_name }}</span>{% if item.has_notes %}<i class="quote-watchlist-notes-hint" title="有记录">✎</i>{% endif %}{% if item.is_held %}<i class="quote-holding-badge" title="当前持仓" aria-label="当前持仓"></i>{% endif %}</b><small>{{ item.ticker }}</small></span>
+    {% if item.close is not none %}<span class="quote-watchlist-price {{ 'up' if item.change_pct and item.change_pct > 0 else 'down' if item.change_pct and item.change_pct < 0 else '' }}"><b>{{ '%.2f'|format(item.close) }}</b><small>{{ '+' if item.change_pct and item.change_pct > 0 else '' }}{{ '%.2f'|format(item.change_pct or 0) }}%</small></span>{% endif %}
+  </a>
+</li>
+{% endmacro %}

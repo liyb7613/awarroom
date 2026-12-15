@@ -1,0 +1,98 @@
+{% import "partials/_quote_link.html" as ql with context %}
+{% set is_open = item.review.status == 'draft' or card_error %}
+{% set is_us = item.market == 'US' %}
+{% set currency_symbol = '$' if is_us else '¥' %}
+<details class="stock-review-card status-{{ item.review.status }}" id="stock-review-{{ item.ticker }}" {% if is_open %}open{% endif %}>
+  <summary>
+    <div class="stock-review-identity"><span class="trade-action action-{{ 'mixed' if item.action_label == '买卖' else 'buy' if item.action_label == '买入' else 'sell' }}">{{ item.action_label }}</span>{% if is_us %}<span class="quote-row-link" title="美股手动记账，无实时行情"><b>{{ item.stock_name }}</b><small>{{ item.ticker }} · US</small></span>{% else %}<a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '交易日档案') }}" title="在专业看盘中查看 {{ item.stock_name }} 的 K 线"><b>{{ item.stock_name }}</b><small>{{ item.ticker }} · {{ item.market }}</small></a>{% endif %}</div>
+    {% if item.plan_scope %}<span class="scope-badge scope-{{ item.plan_scope }}">{{ item.plan_scope_label }}</span>{% else %}<span class="scope-badge scope-us">美股记账</span>{% endif %}
+    <div class="stock-review-facts"><span><b>{{ item.execution_count }}</b> 笔成交</span>{% if item.buy_vwap is not none %}<span>买均 <b data-sensitive-value>{{ '%.3f'|format(item.buy_vwap) }}</b></span>{% endif %}{% if item.sell_vwap is not none %}<span>卖均 <b data-sensitive-value>{{ '%.3f'|format(item.sell_vwap) }}</b></span>{% endif %}<span>费用 <b data-sensitive-value>{{ currency_symbol }}{{ item.fees|money }}</b></span>{% if item.realized_pnl is not none %}<span>实现 <b data-sensitive-value class="{{ 'up' if item.realized_pnl > 0 else 'down' if item.realized_pnl < 0 else '' }}">{{ currency_symbol }}{{ item.realized_pnl|money(signed=True) }}{% if item.realized_pnl_pct is not none %} · {{ '+' if item.realized_pnl_pct > 0 else '' }}{{ '%.2f'|format(item.realized_pnl_pct) }}%{% endif %}</b></span>{% endif %}</div>
+    <span class="stock-review-status status-{{ item.review.status }}">{% if item.review.process_grade %}{{ item.review.process_grade }} · {% endif %}{{ item.review.status_label }}</span>
+    <i aria-hidden="true">⌄</i>
+  </summary>
+
+  <div class="stock-review-body">
+    {% if card_message and is_open %}<div class="feedback-message success">{{ card_message }}</div>{% endif %}
+    {% if card_error %}<div class="feedback-message error" role="alert">{{ card_error }}</div>{% endif %}
+
+    {% if item.chart_history %}
+    <div class="stock-chart-shell" data-stock-chart data-stock-window-current="120" data-stock-chart-lock-zoom data-stock-history-url="/stocks/{{ item.ticker }}/history">
+      <script type="application/json" data-stock-chart-data>{{ item.chart_history|tojson }}</script>
+      <script type="application/json" data-stock-chart-executions>{{ item.chart_executions|tojson }}</script>
+      <div class="stock-chart-tooltip" data-stock-chart-tooltip hidden></div>
+      <div class="stock-chart-canvas" data-stock-chart-canvas aria-label="{{ item.stock_name }} 复盘K线"></div>
+      <div class="stock-chart-markers" data-stock-chart-markers aria-hidden="true"></div>
+    </div>
+    {% endif %}
+
+    {% if item.plan %}
+    <section class="stock-review-plan-strip" aria-label="{{ item.stock_name }} 盘前计划">
+      <header><b>盘前计划</b>{% if item.plan.theme %}<span>{{ item.plan.theme }}</span>{% endif %}<em>{{ item.plan.planned_action }}</em></header>
+      <div class="stock-review-plan-fields">
+        <p><small>关注理由</small><span>{{ item.plan.rationale or '尚未填写' }}</span></p>
+        <p><small>触发条件</small><span>{{ item.plan.trigger_condition or '尚未填写' }}</span></p>
+        <p><small>失效条件</small><span>{{ item.plan.invalidation_condition or '尚未填写' }}</span></p>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="stock-execution-timeline" aria-label="{{ item.stock_name }} 当日逐笔成交">
+      <header><b>逐笔成交事实</b><span>{% if item.current_position %}当前剩余 {{ item.current_position.quantity }} 股{% if not is_us %} · 可用 {{ item.current_position.available_quantity }}{% endif %}{% else %}当前已无持仓{% endif %}</span></header>
+      {% for trade in item.executions %}<div class="stock-execution-row">
+        {% if is_us %}<time>{{ trade.trade_date }}</time>{% else %}<time>{{ trade.occurred_time }}</time>{% endif %}<span class="trade-side {{ trade.side }}">{{ trade.side_label }}</span>
+        <b data-sensitive-value>{{ trade.quantity }} 股 × {{ '%.3f'|format(trade.price) }}</b>
+        {% if is_us %}<span data-sensitive-value>金额 ${{ trade.gross_amount|money }} · 费用 ${{ trade.commission|money }}</span>{% else %}<span data-sensitive-value>金额 ¥{{ trade.gross_amount|money }} · 费用 ¥{{ trade.total_fee|money }}</span>{% endif %}
+        {% if trade.plan_scope %}<em class="scope-{{ trade.plan_scope }}">{{ trade.plan_scope_label }}</em>{% endif %}
+        {% if trade.rationale or trade.linked_note %}<p>{{ trade.rationale or trade.linked_note }}</p>{% endif %}
+      </div>{% endfor %}
+    </section>
+
+    {% if not archive.is_future %}<form class="stock-review-form" method="post" action="/review-plan/stock-review"
+          hx-post="/review-plan/stock-review" hx-target="closest .stock-review-card" hx-swap="outerHTML">
+      <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="trade_date" value="{{ trade_review.trade_date }}"><input type="hidden" name="ticker" value="{{ item.ticker }}">
+      <div class="stock-review-form-card">
+        <header>
+          <div class="stock-review-form-quick">
+            <select name="process_grade"><option value="">待评价</option>{% for grade in ['A','B','C','D'] %}<option value="{{ grade }}" {% if item.review.process_grade == grade %}selected{% endif %}>{{ grade }} 级</option>{% endfor %}</select>
+            <select name="plan_adherence"><option value="">待评价</option><option value="planned" {% if item.review.plan_adherence == 'planned' %}selected{% endif %}>按计划执行</option><option value="valid_improvisation" {% if item.review.plan_adherence == 'valid_improvisation' %}selected{% endif %}>合理临时决策</option><option value="unplanned" {% if item.review.plan_adherence == 'unplanned' %}selected{% endif %}>计划外操作</option></select>
+            <input class="stock-review-quick-tags" name="tags" maxlength="220" value="{{ item.review.tags }}" placeholder="操作标签：追高、早卖、犹豫…">
+          </div>
+          <span>{{ item.review.status_label }}</span>
+        </header>
+
+        <div class="stock-review-form-section">
+          <p class="stock-review-form-section-label">买卖点与仓位</p>
+          <div class="stock-review-assessments">
+            {% if item.buy_count %}<label><span>买点评价</span><textarea name="entry_assessment" rows="2" maxlength="1500" placeholder="触发条件、位置、时机是否合理">{{ item.review.entry_assessment }}</textarea></label>{% else %}<input type="hidden" name="entry_assessment" value="{{ item.review.entry_assessment }}">{% endif %}
+            {% if item.sell_count %}<label><span>卖点评价</span><textarea name="exit_assessment" rows="2" maxlength="1500" placeholder="卖出是否符合计划，时机是否合理">{{ item.review.exit_assessment }}</textarea></label>{% else %}<input type="hidden" name="exit_assessment" value="{{ item.review.exit_assessment }}">{% endif %}
+            <label><span>仓位与风险</span><textarea name="risk_assessment" rows="2" maxlength="1500" placeholder="仓位、止损和风险控制是否合适">{{ item.review.risk_assessment }}</textarea></label>
+          </div>
+        </div>
+
+        <div class="stock-review-form-section">
+          <p class="stock-review-form-section-label">复盘总结</p>
+          <div class="stock-review-summary-row">
+            <label class="positive"><span>做对了什么</span><textarea name="did_well" rows="2" maxlength="1500">{{ item.review.did_well }}</textarea></label>
+            <label class="negative"><span>需要改进</span><textarea name="needs_improvement" rows="2" maxlength="1500">{{ item.review.needs_improvement }}</textarea></label>
+            <label class="stock-review-lesson"><span class="stock-review-lesson-head">核心教训<small>完成复盘时必填，不用盈亏替代评价</small></span><textarea name="lesson" rows="2" maxlength="1500" placeholder="这次操作最值得保留或修正的一条经验">{{ item.review.lesson }}</textarea></label>
+          </div>
+          {% if not is_us and not archive.is_review_available %}<small class="stock-review-lock-note" data-lock-note>⏳ 盘中只能保存草稿，收盘（15:10 上海时间）后才能完成个股复盘</small>{% endif %}
+        </div>
+
+        <footer class="stock-review-actions">
+          <span>{% if item.review.updated_time %}最近保存 {{ item.review.updated_time }}{% else %}尚未保存{% endif %}</span>
+          <div>
+            <button class="secondary-button" name="review_status" value="draft" type="submit">保存草稿</button>
+            {% if not is_us and not archive.is_review_available %}
+            <span class="stock-review-locked-wrap" data-locked-wrap>
+              <button class="primary-button" type="button" disabled title="收盘后才能完成个股复盘">完成个股复盘</button>
+            </span>
+            {% else %}
+            <button class="primary-button" name="review_status" value="completed" type="submit">完成个股复盘</button>
+            {% endif %}
+          </div>
+        </footer>
+      </div>
+    </form>{% endif %}
+  </div>
+</details>

@@ -1,0 +1,47 @@
+{% set strength = view.theme_strength %}
+<section class="panel theme-strength-panel" aria-label="板块与题材强度">
+  <div class="panel-title theme-strength-title">
+    <div><span class="section-index">02</span><div><h2>板块与题材强度</h2><p>涨停覆盖 · 连板高度 · 封板速度 · 跨日延续</p></div></div>
+    {% if strength.available %}<span class="theme-strength-state {{ strength.state_tone }}">{{ strength.state_label }}</span>{% endif %}
+  </div>
+  {% if strength.available %}
+    <div class="theme-strength-summary">
+      <div><small>领先题材</small><b>{{ strength.leading_name }}</b><span>{{ strength.leading_count }}只涨停覆盖</span></div>
+      <div><small>活跃题材</small><b>{{ strength.active_count }}</b><span>至少2只股票共同覆盖</span></div>
+      <div><small>跨日延续</small><b>{{ strength.persistent_count }}</b><span>前一交易日已出现</span></div>
+      <div><small>含连板</small><b>{{ strength.multi_theme_count }}</b><span>包含连板股的题材</span></div>
+    </div>
+
+    <div class="theme-strength-grid">
+      {% for theme in strength.themes %}
+        <a class="theme-strength-card" href="/market-emotion?date={{ strength.date }}&theme={{ theme.name }}" aria-label="查看{{ theme.name }}相关涨停股票">
+          <header>
+            <span>{{ '%02d'|format(theme.rank) }}</span>
+            <div><b>{{ theme.name }}{% if theme.kind == 'industry' %}<span class="theme-kind-badge" title="没有命中热点题材，按官方一级行业归类">行业</span>{% endif %}</b><small>{{ theme.momentum_label }}</small></div>
+            <em class="{{ theme.momentum_tone }}">{{ '%+d'|format(theme.count_delta) }}</em>
+          </header>
+          <div class="theme-strength-primary">
+            <div><strong>{{ theme.count }}</strong><span>涨停覆盖</span></div>
+            <small>前日 {{ theme.previous_count }} · 延续股票 {{ theme.retained_count }}{% if view.hot_stocks and view.hot_stocks.available and theme.name in view.hot_stocks.theme_counts %} · 热股 {{ view.hot_stocks.theme_counts[theme.name] }}{% endif %}</small>
+          </div>
+          <div class="theme-strength-bar" aria-label="相对最高题材覆盖强度 {{ theme.width }}%"><i style="width:{{ theme.width }}%"></i></div>
+          <div class="theme-strength-stats">
+            <span><small>连板</small><b>{{ theme.multi_count }}</b></span>
+            <span><small>最高</small><b>{{ theme.max_board }}板</b></span>
+            <span><small>10点前</small><b>{{ theme.early_count }}</b></span>
+            <span><small>封单</small><b>{{ theme.seal_money_text }}</b></span>
+          </div>
+          <div class="theme-member-list">
+            {% for stock in theme.members %}
+              <span><b>{{ stock.name }}</b>{% if stock.board >= 2 %}<em>{{ stock.board }}板</em>{% endif %}</span>
+            {% endfor %}
+            {% if theme.count > theme.members|length %}<small>+{{ theme.count - theme.members|length }}只</small>{% endif %}
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+    <details class="method-fold"><summary>口径说明</summary><p class="theme-strength-method">口径：拆分涨停原因标签并优先匹配股票自身的同花顺官方概念，再归并到预设的主线大类（如“机器人概念”“人形机器人”统一归入“人工智能/机器人”），每只股票只计入一个大类；国企改革、预增/预盈等身份或业绩类标签不参与分类。没有命中任何预设大类的股票，退回其官方一级行业分类（标“行业”角标，与真正的热点题材区分）。当天没有形成任何共同覆盖（含只有它自己一只股票命中的分类）的股票并入“其他”——固定排在最后，不计入领先题材、活跃集群等统计。排序依次参考涨停家数、连板家数、最高板、早盘封板和当前封单。点击题材可进入市场情绪页查看同口径股票。当前成分不代表历史成分，标签热度不构成投资建议。版本 {{ strength.calculation_version }}。</p></details>
+  {% else %}
+    <div class="module-empty compact"><b>题材强度暂不可用</b><span>{{ strength.error }}</span></div>
+  {% endif %}
+</section>

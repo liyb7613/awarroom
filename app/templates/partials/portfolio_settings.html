@@ -1,0 +1,19 @@
+<article id="portfolio-settings" class="panel portfolio-settings-panel">
+  <div class="panel-title">
+    <div><span class="section-index">08</span><div><h2>交易账户与费用</h2><p>逐笔成交默认使用此口径，历史成交保留当时参数</p></div></div>
+    <span class="account-state">{{ portfolio_settings.broker_name }} · {{ portfolio_settings.account_name }}</span>
+  </div>
+  {% if portfolio_settings_message %}<div class="feedback-message success">{{ portfolio_settings_message }}</div>{% endif %}
+  {% if portfolio_settings_error %}<div class="feedback-message error" role="alert">{{ portfolio_settings_error }}</div>{% endif %}
+  <form class="portfolio-settings-form" method="post" action="/settings/portfolio" hx-post="/settings/portfolio" hx-target="#portfolio-settings" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="account_id" value="{{ portfolio_settings.account_id }}">
+    <label><span>账户名称</span><input name="account_name" maxlength="30" value="{{ portfolio_settings.account_name }}" required><small>用于区分不同交易账户</small></label>
+    <label><span>券商</span><input name="broker_name" maxlength="40" value="{{ portfolio_settings.broker_name }}" required><small>当前账户所属券商</small></label>
+    <label><span>买卖综合费率（万分）</span><input type="number" name="composite_rate_per_10k" min="0" step="0.0000001" value="{{ portfolio_settings.composite_rate_per_10k }}" required><small>交割单中的佣金 + 规费</small></label>
+    <label><span>最低费用（元）</span><input type="number" name="minimum_fee" min="0" step="0.01" value="{{ portfolio_settings.minimum_fee }}" required><small>免五账户填 0</small></label>
+    <label><span>卖出印花税（万分）</span><input type="number" name="stamp_duty_rate_per_10k" min="0" step="0.1" value="{{ portfolio_settings.stamp_duty_rate_per_10k }}" required><small>仅在卖出成交时计算</small></label>
+    <label><span>沪市过户费（万分）</span><input type="number" name="sh_transfer_rate_per_10k" min="0" step="0.01" value="{{ portfolio_settings.sh_transfer_rate_per_10k }}" required><small>上海市场成交适用</small></label>
+    <label><span>深市过户费（万分）</span><input type="number" name="sz_transfer_rate_per_10k" min="0" step="0.01" value="{{ portfolio_settings.sz_transfer_rate_per_10k }}" required><small>深圳市场成交适用</small></label>
+    <div class="portfolio-settings-action"><span aria-hidden="true">保存设置</span><button class="primary-button" type="submit">保存账户口径</button><small>仅影响后续新登记的成交</small></div>
+  </form>
+</article>

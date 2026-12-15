@@ -1,0 +1,29 @@
+{% if work_items.has_items %}
+<section class="work-backlog" aria-label="未完成事项" data-backlog-carousel data-form-token="{{ work_items.form_token }}">
+  <div class="work-backlog-heading">
+    <span>!</span>
+    <div><b><span data-backlog-count>{{ work_items.count }}</span> 项未完成事项</b><small>欠办只提醒，不阻塞后续交易日，也不会自动沿用旧计划。</small>
+      <span class="work-backlog-tools">
+        <span class="work-backlog-nav" data-backlog-nav hidden>
+          <button type="button" data-backlog-prev aria-label="上一屏">‹</button>
+          <i data-backlog-page aria-live="polite">1 / 1</i>
+          <button type="button" data-backlog-next aria-label="下一屏">›</button>
+        </span>
+        <button type="button" class="work-backlog-dismiss-all" data-backlog-dismiss-all>全部忽略</button>
+      </span>
+    </div>
+  </div>
+  <div class="work-backlog-items" data-backlog-viewport>
+    {% for item in work_items["items"] %}
+    <div class="work-backlog-item kind-{{ item.kind }}" data-backlog-key="{{ item.key }}">
+      <a class="work-backlog-link" href="{{ item.url }}">
+        <time>{{ item.trade_date }}</time>
+        <span><b>{{ item.title }}</b><small>{{ item.detail }}</small></span>
+        <em>{{ item.action }} →</em>
+      </a>
+      <button type="button" class="work-backlog-dismiss" data-backlog-dismiss aria-label="关闭提醒：{{ item.trade_date }} {{ item.title }}" title="不再提醒">×</button>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,54 @@
+<article id="vcp-reminder-settings" class="panel vcp-reminder-panel">
+  <div class="panel-title">
+    <div><span class="section-index">06</span><div><h2>VCP 每日提醒</h2><p>每个交易日收盘后，把明天买什么、卖什么和持仓发到邮箱；内容和 <a href="/vcp-plan">VCP 计划</a> 页一样</p></div></div>
+  </div>
+  {% if vcp_reminder_message %}<div class="feedback-message success">{{ vcp_reminder_message }}</div>{% endif %}
+  {% if vcp_reminder_error %}<div class="feedback-message error" role="alert">{{ vcp_reminder_error }}</div>{% endif %}
+  {% set r = vcp_reminder %}
+  <form class="vcp-reminder-form" method="post" action="/settings/vcp-reminder"
+        hx-post="/settings/vcp-reminder" hx-target="#vcp-reminder-settings" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <label class="settings-inline-field"><span>每日邮件提醒</span>
+      <select name="enabled" aria-label="每日邮件提醒">
+        <option value="true" {% if r.settings.enabled %}selected{% endif %}>打开：交易日 19:30 起自动发</option>
+        <option value="false" {% if not r.settings.enabled %}selected{% endif %}>关闭</option>
+      </select></label>
+    <label class="settings-inline-field"><span>收件邮箱</span>
+      <input name="recipients" value="{{ r.settings.recipients }}" maxlength="400" placeholder="you@example.com，多个用逗号隔开"></label>
+    <div class="vcp-reminder-grid">
+      <label class="settings-inline-field"><span>每笔金额（元）</span>
+        <input name="trade_amount" type="number" min="1000" max="1000000" step="100" value="{{ r.settings.trade_amount }}"></label>
+      <label class="settings-inline-field"><span>保险止损</span>
+        <select name="stop_enabled" aria-label="保险止损">
+          <option value="false" {% if not r.settings.stop_enabled %}selected{% endif %}>不显示</option>
+          <option value="true" {% if r.settings.stop_enabled %}selected{% endif %}>显示止损价</option>
+        </select></label>
+      <label class="settings-inline-field"><span>止损幅度（%）</span>
+        <input name="stop_pct" type="number" min="1" max="30" step="0.5" value="{{ r.settings.stop_pct }}"></label>
+    </div>
+    <p class="vcp-reminder-rules">固定规则（来自两年回测）：入选后 10 个交易日内涨过买入价才买；前 20 天突破少于 35 笔暂停开新仓；
+      离一年高点超过 20%、3 个月涨幅排在全市场后 20% 的不买；买入当天算第 1 天，第 7 个交易日收盘卖。
+      保险止损是从买入价往下算、买入第二天起才生效，回测里不用它收益更高，开了只是多显示一个价格。</p>
+    <div class="holiday-import-footer"><button class="primary-button" type="submit">保存提醒设置</button></div>
+  </form>
+  <div class="vcp-reminder-status">
+    <div>
+      <b>发信邮箱</b>
+      {% if r.smtp.configured %}<span class="feature-state ready">已配好</span> {{ r.smtp.sender }}
+      {% else %}<span class="feature-state paused">还没配</span> 在服务器上的 <code>{{ r.smtp.file }}</code> 里填发信账号和密码（密码只放服务器，不进看板）{% endif %}
+    </div>
+    <div>
+      <b>上次发送</b>
+      {% set last = r.log.last_attempt %}
+      {% if last %}{{ last.at[:16]|replace("T", " ") }} · {{ "手动" if last.manual else "自动" }} ·
+        {% if last.status == "sent" %}<span class="feature-state ready">已发出</span>{% else %}<span class="feature-state paused">没发出去</span> {{ last.error }}{% endif %}
+      {% else %}还没发过{% endif %}
+    </div>
+    <form method="post" action="/settings/vcp-reminder/send"
+          hx-post="/settings/vcp-reminder/send" hx-target="#vcp-reminder-settings" hx-swap="outerHTML"
+          hx-confirm="现在把今天的 VCP 计划发到 {{ r.settings.recipients or '收件邮箱' }}？">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <button class="secondary-button" type="submit">立即发送今天的提醒</button>
+    </form>
+  </div>
+</article>

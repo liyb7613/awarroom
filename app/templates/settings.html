@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}系统设置 · A 股复盘控制台{% endblock %}
+
+{% block page %}
+  <header class="topbar settings-topbar">
+    <div class="console-title">
+      <span class="console-mark">S</span>
+      <div>
+        <h1>系统设置</h1>
+        <p class="console-subtitle">数据维护 · 日终结算 · 自动化运行</p>
+      </div>
+    </div>
+    <div class="topbar-status"><button class="privacy-toggle" type="button" data-privacy-toggle aria-pressed="false"><span aria-hidden="true">◉</span><b data-privacy-label>显示金额</b></button><span class="session-badge">本地</span><div class="market-clock"><span>本机</span><small>仅维护本机数据</small></div></div>
+  </header>
+
+  <section class="today-body settings-body">
+    <nav class="settings-toc" aria-label="设置目录"><a href="#daily-close-settings"><span>01</span>日终结算</a><a href="#holiday-calendar-settings"><span>02</span>节假日</a><a href="#historical-backfill-settings"><span>03</span>历史补算</a><a href="#feature-settings"><span>04</span>策略功能</a><a href="#discipline-settings"><span>05</span>纪律</a><a href="#vcp-reminder-settings"><span>06</span>VCP 提醒</a><a href="#dismissed-work-items-settings"><span>07</span>已忽略提醒</a><a href="#portfolio-settings"><span>08</span>账户与费用</a><a href="#opening-position-settings"><span>09</span>期初持仓</a><a href="#test-data-backup"><span>10</span>测试数据</a><a href="#settings-storage"><span>11</span>数据存储</a><a href="#settings-security"><span>12</span>调用与安全</a><a href="#personal-data-reset"><span>13</span>个人数据</a></nav>
+    {% include "partials/daily_close_settings.html" %}
+    {% include "partials/holiday_calendar_settings.html" %}
+    {% include "partials/historical_backfill_settings.html" %}
+    {% include "partials/feature_settings.html" %}
+    {% include "partials/discipline_settings.html" %}
+    {% include "partials/vcp_reminder_settings.html" %}
+    {% include "partials/dismissed_work_items_settings.html" %}
+    {% include "partials/portfolio_settings.html" %}
+    {% include "partials/opening_position_settings.html" %}
+    {% include "partials/test_data_backup_settings.html" %}
+
+    <div class="settings-support-grid">
+      <article id="settings-storage" class="panel settings-support-card">
+        <div class="panel-title">
+          <div><span class="section-index">11</span><div><h2>数据存储</h2><p>行情数据与个人复盘数据彼此隔离</p></div></div>
+        </div>
+        <div class="settings-data-list">
+          <div><span>项目数据库</span><b>market-emotion.duckdb</b><small>快照、趋势指标、计划、账户、持仓与逐笔成交</small></div>
+          <div><span>行情数据库</span><b>market.duckdb</b><small>由 hithink-finance CLI 独立管理和增量同步</small></div>
+        </div>
+      </article>
+
+      <article id="settings-security" class="panel settings-support-card">
+        <div class="panel-title">
+          <div><span class="section-index">12</span><div><h2>调用与安全</h2><p>手动操作与无人值守使用同一条结算链路</p></div></div>
+        </div>
+        <div class="settings-security-state">
+          <span class="settings-state-dot {{ 'ready' if token_configured else 'local' }}"></span>
+          <div><b>{{ '管理令牌已配置' if token_configured else '当前仅限本机调用' }}</b><small>{{ '远程管理接口需要请求头凭据' if token_configured else '部署到 VPS 后建议设置 DAILY_CLOSE_TOKEN' }}</small></div>
+        </div>
+        <code class="settings-command">.venv/bin/python -m app.jobs.daily_close</code>
+        <p class="settings-help">推荐上海时间 15:20 首次运行；若远端日线尚未发布，再于 16:30、17:30、19:00 自动重试。</p>
+      </article>
+    </div>
+
+    {% include "partials/personal_data_reset.html" %}
+
+    <footer class="today-footer">
+      <span>日终任务状态：本机 DuckDB</span>
+      <span>同花顺行情库只通过官方 CLI 更新</span>
+      <strong>维护操作不会保存或展示 API Key</strong>
+    </footer>
+  </section>
+{% endblock %}

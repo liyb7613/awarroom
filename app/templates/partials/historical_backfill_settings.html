@@ -1,0 +1,50 @@
+<article id="historical-backfill-settings" class="panel historical-backfill-settings"
+         {% if backfill and backfill.running %}hx-get="/settings/backfill/status?date={{ selected_backfill_date }}" hx-trigger="load delay:2s" hx-target="this" hx-swap="outerHTML"{% endif %}
+         aria-live="polite">
+  <div class="panel-title">
+    <div><span class="section-index">03</span><div><h2>历史交易日补算</h2><p>只补齐缺失日线与派生指标，不重新采集历史快照</p></div></div>
+    <span class="backfill-safety-badge">历史快照只读</span>
+  </div>
+
+  <div class="backfill-safety-note">
+    <span>✓</span>
+    <div><b>不会用今天的快照覆盖历史日期</b><small>只有已经存在正式定稿快照、但趋势指标尚未完成的交易日才会出现在这里。</small></div>
+  </div>
+
+  {% if action_message %}<div class="daily-close-message">{{ action_message }}</div>{% endif %}
+
+  {% if not market_cache_writable %}
+    <p class="settings-inline-note">行情数据由主账户负责同步，本实例只读，无法执行历史补算——需要的话请在主账户上操作。</p>
+  {% elif backfill_candidates or selected_backfill_date %}
+    <div class="backfill-control-row">
+      <form method="post" action="/settings/backfill"
+            hx-post="/settings/backfill" hx-target="#historical-backfill-settings" hx-swap="outerHTML">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <label for="backfill-date"><span>选择需要补算的交易日</span></label>
+        <select id="backfill-date" name="trade_date">
+          {% for item in backfill_candidates %}
+            <option value="{{ item.trade_date }}" {% if item.trade_date == selected_backfill_date %}selected{% endif %}>
+              {{ item.trade_date }} · 快照 {{ item.total_count }} 只{% if item.theme_available %} · 题材已保存{% endif %}
+            </option>
+          {% endfor %}
+          {% if selected_backfill_date and not selected_is_candidate %}<option value="{{ selected_backfill_date }}" selected>{{ selected_backfill_date }} · 已完成或不可补算</option>{% endif %}
+        </select>
+        <button type="submit" {% if not selected_is_candidate or (backfill and backfill.running) %}disabled{% endif %}>
+          {% if backfill and backfill.running %}<span class="button-spinner"></span>正在补算
+          {% elif backfill and backfill.job and backfill.job.status == 'complete' %}补算完成
+          {% else %}开始安全补算{% endif %}
+        </button>
+      </form>
+
+      <div class="backfill-status-panel">
+        <div><small>所选日期</small><b>{{ selected_backfill_date or '—' }}</b></div>
+        <div><small>状态</small><b>{{ backfill.status_label if backfill else '没有待补日期' }}</b></div>
+        <div><small>阶段</small><b>{{ backfill.stage_label if backfill else '全部完成' }}</b></div>
+        <div><small>本地日线</small><b>{{ backfill.job.source_last_date if backfill and backfill.job and backfill.job.source_last_date else '—' }}</b></div>
+      </div>
+    </div>
+    {% if backfill and backfill.job and backfill.job.error %}<div class="daily-close-error"><b>需要处理</b><span>{{ backfill.job.error }}</span></div>{% endif %}
+  {% else %}
+    <div class="backfill-empty"><span>✓</span><div><b>没有需要补算的历史交易日</b><small>已有正式快照的日期都已经生成趋势指标。</small></div></div>
+  {% endif %}
+</article>

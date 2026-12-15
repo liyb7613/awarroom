@@ -1,0 +1,72 @@
+{% macro feature_card(mark, title, enabled_key, description, hint) %}
+{% set enabled = feature_settings[enabled_key] %}
+<form class="feature-settings-form" method="post" action="/settings/features"
+      hx-post="/settings/features" hx-target="#feature-settings" hx-swap="outerHTML">
+  <input type="hidden" name="form_token" value="{{ form_token }}">
+  <div class="feature-setting-copy">
+    <span class="feature-setting-mark">{{ mark }}</span>
+    <div><b>{{ title }}<span class="feature-state {{ 'ready' if enabled else 'paused' }}">{{ '已启用' if enabled else '已停用' }}</span></b><p>{{ description }}</p><small>{{ hint }}</small></div>
+  </div>
+  <label><span>当前状态</span><select name="{{ enabled_key }}" aria-label="{{ title }}状态">
+    <option value="true" {% if enabled %}selected{% endif %}>启用并显示</option>
+    <option value="false" {% if not enabled %}selected{% endif %}>停用并隐藏</option>
+  </select></label>
+  <button class="primary-button" type="submit">保存策略设置</button>
+</form>
+{% endmacro %}
+
+<article id="feature-settings" class="panel feature-settings-panel">
+  <div class="panel-title">
+    <div><span class="section-index">04</span><div><h2>策略功能</h2><p>按当前交易阶段启用需要的策略工作台</p></div></div>
+  </div>
+  {% if feature_settings_message %}<div class="feedback-message success">{{ feature_settings_message }}</div>{% endif %}
+  {% if feature_settings_error %}<div class="feedback-message error" role="alert">{{ feature_settings_error }}</div>{% endif %}
+  {{ feature_card('2→3', '二板进三板候选工作台', 'two_to_three_enabled',
+     '启用后，日终从涨停池提取二连板，并在下一交易日档案中提供人工筛选、加入计划和长期跟踪操作。',
+     '停用不会删除历史候选、筛选结论或已经加入的交易计划。') }}
+  {{ feature_card('VCP', 'VCP候选形态识别', 'vcp_enabled',
+     '启用后，日终对全市场扫描波动收缩形态（VCP），专业看盘的侧边栏候选列表与K线图表标记会随之显示。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('新高', '创新高/新低股票池', 'new_high_low_enabled',
+     '启用后，日终扫描全市场收盘价突破120/250个交易日区间的股票，专业看盘的侧边栏会显示完整的创新高/新低候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('放量', '放量突破', 'volume_surge_enabled',
+     '启用后，日终扫描今日成交额远超近5日均量且收盘上涨的股票，专业看盘的侧边栏会显示当日候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('多头', '均线多头排列', 'ma_bullish_turn_enabled',
+     '启用后，日终扫描收盘价站上5/10/20日均线、且均线刚转为多头排列的股票，专业看盘的侧边栏会显示当日候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('金叉', 'MACD金叉', 'macd_golden_cross_enabled',
+     '启用后，日终扫描全市场MACD（12/26/9）DIF今日上穿DEA的股票，专业看盘的侧边栏会显示当日候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('强度', '相对强度', 'relative_strength_enabled',
+     '启用后，日终按过去20个交易日涨幅跑赢全市场中位数的程度排名，专业看盘的侧边栏会显示排名前列的候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('回踩', '缩量回踩', 'volume_shrink_pullback_enabled',
+     '启用后，日终扫描仍处于上升趋势、但缩量回踩10日高点且未跌破20日均线的股票，专业看盘的侧边栏会显示当日候选列表。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('筹码', '筹码突破', 'chip_breakout_enabled',
+     '启用后，日终扫描前一天90%筹码高度集中（集中度≤15%）、今天放量上涨并收在这些筹码上沿之上的股票（不含ST股），专业看盘的侧边栏会显示当日候选列表。股本由市净率×净资产÷收盘价估算，净资产由日终逐只补查，约一周覆盖全市场，还没查到的股票暂不参与。',
+     '停用不会删除历史候选记录，重新启用后日终会自动继续扫描。') }}
+  {{ feature_card('美股', '美股手动记账', 'us_stock_enabled',
+     '启用后，持仓与交易的补录成交表单可以选择美股（自由输入代码、手填手续费，不接行情），今日总览/交易日档案/交易统计/月度PDF会同步显示一份独立的美元统计，不与人民币数字合并。',
+     '没有K线图和实时估值——只是记账，停用后美股相关内容全部隐藏，数据不会丢失。') }}
+  {% if us_screen_enabled %}
+  <form class="feature-settings-form" method="post" action="/settings/features"
+        hx-post="/settings/features" hx-target="#feature-settings" hx-swap="outerHTML"
+        hx-disabled-elt="find button">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <div class="feature-setting-copy">
+      <span class="feature-setting-mark">美选</span>
+      <div><b>美股选股门槛<span class="feature-state ready">{{ us_screen_presets[us_screen_preset].label }}</span></b><p>美股策略（VCP、缩量回踩、放量突破等，开关与上面 A 股各策略共用）只在过了这个门槛的股票里选；ETF、基金、权证、优先股等非普通股一律不选。</p><small>{{ us_screen_presets[us_screen_preset].description }} · 每天美东收盘同步后自动扫描</small></div>
+    </div>
+    <label><span>门槛档位</span><select name="us_screen_universe" aria-label="美股选股门槛">
+      {% for key, preset in us_screen_presets.items() %}<option value="{{ key }}" {% if key == us_screen_preset %}selected{% endif %}>{{ preset.label }} · {{ preset.description }}</option>{% endfor %}
+    </select></label>
+    <div class="feature-setting-actions">
+      <button class="secondary-button" type="submit">保存</button>
+      <button class="primary-button" type="submit" name="rescan" value="1">保存并立即重新筛选</button>
+    </div>
+  </form>
+  {% endif %}
+</article>

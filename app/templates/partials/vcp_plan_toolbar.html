@@ -1,0 +1,20 @@
+{% set r = vcp_reminder %}
+<div id="vcp-plan-toolbar" class="panel vcp-plan-toolbar">
+  <div class="vcp-plan-toolbar-info">
+    <span>每日邮件
+      {% if r.settings.enabled %}<span class="feature-state ready">已打开</span>{% else %}<span class="feature-state paused">已关闭</span>{% endif %}
+      <a href="/settings#vcp-reminder-settings">去设置</a></span>
+    <span>上次发送：
+      {% set last = r.log.last_attempt %}
+      {% if last %}{{ last.at[:16]|replace("T", " ") }}（{{ "手动" if last.manual else "自动" }}）
+        {% if last.status == "sent" %}已发出{% else %}<em class="vcp-send-failed">没发出去：{{ last.error }}</em>{% endif %}
+      {% else %}还没发过{% endif %}</span>
+  </div>
+  <form method="post" action="/vcp-plan/send" hx-post="/vcp-plan/send" hx-target="#vcp-plan-toolbar" hx-swap="outerHTML"
+        hx-confirm="现在把今天的 VCP 计划发到 {{ r.settings.recipients or '收件邮箱' }}？">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <button class="primary-button" type="submit">立即发送今天的提醒</button>
+  </form>
+  {% if vcp_send_message %}<div class="feedback-message success">{{ vcp_send_message }}</div>{% endif %}
+  {% if vcp_send_error %}<div class="feedback-message error" role="alert">{{ vcp_send_error }}</div>{% endif %}
+</div>

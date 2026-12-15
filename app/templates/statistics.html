@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}交易统计 · A 股复盘控制台{% endblock %}
+{% block head_extra %}
+<!-- Same self-hosted layui, same "before app.css" ordering requirement, as
+     quote.html's own head_extra -- needed here now too for the 导出图片/
+     导出PDF split-button's dropdown (export-menu.js). -->
+<link rel="stylesheet" href="{{ url_for('static', path='/vendor/layui/css/layui.css') }}">
+{% endblock %}
+{% block page %}
+<header class="topbar portfolio-topbar">
+  <div class="console-title"><span class="console-mark">08</span><div><h1>交易统计</h1><p class="console-subtitle">按完整回合（建仓到清仓）统计 · 默认本月</p></div></div>
+  {% if stats.daily %}
+  <div class="export-menu-tools" data-export-menu-tools>
+    <a class="plan-export-link export-menu-main" id="statistics-export-trigger" data-export-menu-main href="/statistics/export.pdf?month={{ stats.daily.month }}" title="导出 {{ stats.daily.month }} 月度复盘 PDF（内容较长时 Adobe Reader 可能提示页面尺寸超出范围，可改用图片格式）">导出 PDF<span class="export-menu-arrow-zone"><i class="layui-icon layui-icon-down"></i></span></a>
+    <div hidden>
+      <a href="/statistics/export.pdf?month={{ stats.daily.month }}" data-export-menu-item data-export-menu-label="导出 PDF" data-export-menu-hint="内容较长时 Adobe Reader 可能提示「页面尺寸超出范围」，建议改用 Chrome / 电脑自带预览打开，或直接选择导出图片">导出 PDF</a>
+      <a href="/statistics/export.png?month={{ stats.daily.month }}" data-export-menu-item data-export-menu-label="导出图片">导出图片</a>
+    </div>
+  </div>
+  {% endif %}
+</header>
+
+<section class="today-body portfolio-body">
+  <div class="stats-filter-panel" aria-label="筛选统计区间">
+    <div class="stats-filter-row stats-quick-range">
+      <a href="/statistics?month={{ stats.month_nav.prev_month }}">‹ 上月</a>
+      <a href="/statistics">本月</a>
+      {% if stats.month_nav.next_disabled %}<span class="disabled">下月 ›</span>{% else %}<a href="/statistics?month={{ stats.month_nav.next_month }}">下月 ›</a>{% endif %}
+      <span class="stats-quick-range-sep"></span>
+      <a href="/statistics?from_date={{ stats.month_nav.half_year_from }}&amp;to_date={{ stats.month_nav.today }}">最近半年</a>
+      <a href="/statistics?from_date={{ stats.month_nav.one_year_from }}&amp;to_date={{ stats.month_nav.today }}">最近一年</a>
+      <span class="stats-quick-range-sep"></span>
+      <a href="/statistics?year={{ stats.month_nav.prev_year }}">‹ 上一年</a>
+      <a href="/statistics?year={{ stats.month_nav.this_year }}">今年</a>
+      {% if stats.month_nav.next_year_disabled %}<span class="disabled">下一年 ›</span>{% else %}<a href="/statistics?year={{ stats.month_nav.next_year }}">下一年 ›</a>{% endif %}
+    </div>
+    <div class="stats-filter-row">
+      <form method="get" action="/statistics" class="trade-ledger-filter stats-filter-form" aria-label="按年月直接跳转">
+        <label><span>年份</span><select name="year_pick">
+          {% for year in stats.month_nav.years %}<option value="{{ year }}" {{ 'selected' if year == stats.month_nav.current_year }}>{{ year }}</option>{% endfor %}
+        </select></label>
+        <label><span>月份</span><select name="month_pick">
+          {% for month in stats.month_nav.months %}<option value="{{ month }}" {{ 'selected' if month == stats.month_nav.current_month }}>{{ month }}月</option>{% endfor %}
+        </select></label>
+        <button class="secondary-button" type="submit">跳转</button>
+      </form>
+      <span class="stats-filter-row-sep"></span>
+      <form method="get" action="/statistics" class="trade-ledger-filter stats-filter-form" aria-label="按日期筛选统计区间">
+        <label><span>开始日期</span><input type="date" name="from_date" value="{{ stats.from_date }}"></label>
+        <i>→</i>
+        <label><span>结束日期</span><input type="date" name="to_date" value="{{ stats.to_date }}"></label>
+        <button class="secondary-button" type="submit">筛选</button>
+      </form>
+    </div>
+  </div>
+
+  {% if not stats.completed_count %}
+  <div class="stats-empty-hint"><span>这段时间没有完成的回合{{ '（有 %d 个还在持仓中）'|format(stats.open_count) if stats.open_count else '' }}，下面的数字都是空的。</span><a href="/statistics?from_date={{ stats.month_nav.half_year_from }}&amp;to_date={{ stats.month_nav.today }}">看最近半年</a><a href="/statistics?year={{ stats.month_nav.this_year }}">看今年</a></div>
+  {% endif %}
+  <section class="portfolio-metrics stats-metrics-grid stats-metrics-grid-8" aria-label="统计摘要">
+    <article><small>完成回合</small><b>{{ stats.completed_count }}</b><span>已完成回合{{ '（另有 %d 个持仓中）'|format(stats.open_count) if stats.open_count else '' }}</span></article>
+    <article><small>股票数</small><b>{{ stats.distinct_tickers }}</b><span>覆盖股票数</span></article>
+    <article class="{{ 'positive' if stats.total_pnl > 0 else 'negative' if stats.total_pnl < 0 else '' }}"><small>已实现盈亏</small><b>¥ {{ stats.total_pnl|money(signed=True) }}</b><span>本期已实现盈亏</span></article>
+    <article class="{{ 'positive' if stats.expectancy is not none and stats.expectancy > 0 else 'negative' if stats.expectancy is not none and stats.expectancy < 0 else '' }}"><small>期望值</small><b>{{ stats.expectancy|money(signed=True) if stats.expectancy is not none else '--' }}</b><span>期望值 · 平均每回合盈亏</span></article>
+    <article class="{{ 'positive' if stats.win_rate is not none and stats.win_rate >= 50 else 'negative' if stats.win_rate is not none else '' }}"><small>胜率</small><b>{{ '%.1f%%'|format(stats.win_rate) if stats.win_rate is not none else '--' }}</b><span>{{ stats.win_count }} 胜 / {{ stats.loss_count }} 负{{ ' / %d 平'|format(stats.breakeven_count) if stats.breakeven_count else '' }}</span></article>
+    <article class="{{ 'positive' if stats.profit_factor is not none and stats.profit_factor >= 1 else 'negative' if stats.profit_factor is not none else '' }}"><small>盈亏比</small><b>{{ '%.2f'|format(stats.profit_factor) if stats.profit_factor is not none else '--' }}</b></article>
+    <article class="{{ 'negative' if stats.max_drawdown else '' }}"><small>最大回撤</small><b>¥ {{ stats.max_drawdown|money }}</b></article>
+    <article><small>手续费</small><b>¥ {{ stats.total_fees|money }}</b><span>手续费合计{{ ' · 占成交额 %.2f%%'|format(stats.fee_rate_pct) if stats.fee_rate_pct is not none else '' }}</span></article>
+  </section>
+
+  <article class="panel portfolio-panel">
+    {% if stats.daily %}
+    <div class="panel-title"><div><span class="section-index">01</span><div><h2>时间维度</h2><p>{{ stats.daily.month }} 每日已实现盈亏 · 每日买卖笔数</p></div></div></div>
+    <div class="stats-timeline-split">
+      <div class="stats-calendar" data-stats-calendar aria-label="{{ stats.daily.month }} 每日已实现盈亏日历">
+        <div class="stats-calendar-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        {% for week in stats.daily.weeks %}
+        <div class="stats-calendar-week">
+          {% for day in week %}
+          {% if day %}
+          {% set day_class = 'is-future' if day.is_future else 'is-holiday' if day.is_holiday else 'up' if day.realized_pnl > 0 else 'down' if day.realized_pnl < 0 else '' %}
+          {% set day_inner %}
+            <span class="stats-calendar-daynum">{{ day.day }}{% if day.is_holiday %}<i class="stats-calendar-holiday-tag">休</i>{% endif %}</span>
+            {% if day.trade_count %}<span class="stats-calendar-pnl">{{ day.realized_pnl|money(0, signed=True) }}</span>{% endif %}
+            <span class="stats-calendar-track"><i style="--intensity:{{ day.intensity }}"></i></span>
+          {% endset %}
+          {% if not day.is_future and not day.is_holiday and day.weekday < 5 %}
+          <a class="stats-calendar-day {{ day_class }}" data-stats-day href="/review-plan?date={{ day.date }}" target="_blank" rel="noopener"
+             title="查看 {{ day.date }} 交易日档案"
+             data-date="{{ day.date }}" data-pnl="{{ day.realized_pnl }}" data-count="{{ day.trade_count }}" data-tickers="{{ day.tickers|join('、') }}"
+             data-is-future="false" data-is-holiday="false"
+             style="--intensity:{{ day.intensity }}">{{ day_inner }}</a>
+          {% else %}
+          <div class="stats-calendar-day {{ day_class }}" data-stats-day
+               data-date="{{ day.date }}" data-pnl="{{ day.realized_pnl }}" data-count="{{ day.trade_count }}" data-tickers="{{ day.tickers|join('、') }}"
+               data-is-future="{{ 'true' if day.is_future else 'false' }}"
+               data-is-holiday="{{ 'true' if day.is_holiday else 'false' }}"
+               style="--intensity:{{ day.intensity }}">{{ day_inner }}</div>
+          {% endif %}
+          {% else %}<div class="stats-calendar-day is-empty"></div>{% endif %}
+          {% endfor %}
+        </div>
+        {% endfor %}
+        <div class="stock-chart-tooltip" data-stats-tooltip hidden></div>
+      </div>
+      <div class="stats-chart-shell stats-activity-chart" data-stats-activity-chart>
+        <p class="stats-chart-caption">每日买卖笔数</p>
+        <script type="application/json" data-stats-activity-data>{{ stats.daily.days|tojson }}</script>
+        <div class="stats-chart-container" aria-label="每日买卖笔数柱状图"></div>
+        <div class="stock-chart-tooltip" data-stats-tooltip hidden></div>
+      </div>
+    </div>
+    {% elif stats.daily_bars %}
+    <div class="panel-title"><div><span class="section-index">01</span><div><h2>时间维度</h2><p>{{ stats.from_date }} 至 {{ stats.to_date }} 每日已实现盈亏</p></div></div></div>
+    <div class="stats-chart-shell" data-stats-daily-bars-chart>
+      <script type="application/json" data-stats-daily-bars-data>{{ stats.daily_bars.days|tojson }}</script>
+      <div class="stats-chart-container" aria-label="每日已实现盈亏柱状图"></div>
+      <div class="stock-chart-tooltip" data-stats-tooltip hidden></div>
+    </div>
+    {% else %}
+    <div class="panel-title"><div><span class="section-index">01</span><div><h2>时间维度</h2><p>按卖出发生的月份统计已实现盈亏</p></div></div></div>
+    {% if stats.monthly %}
+    <div class="stats-chart-shell" data-stats-monthly-chart>
+      <script type="application/json" data-stats-monthly-data>{{ stats.monthly|tojson }}</script>
+      <div class="stats-chart-container" aria-label="月度已实现盈亏柱状图"></div>
+      <div class="stock-chart-tooltip" data-stats-tooltip hidden></div>
+    </div>
+    <div class="portfolio-table-wrap"><table class="portfolio-table"><thead><tr><th>月份</th><th>已实现盈亏</th><th>交易笔数</th><th>费用</th></tr></thead><tbody>
+    {% for month in stats.monthly|reverse if not month.is_future %}<tr><td>{{ month.month }}</td><td class="{{ 'up' if month.realized_pnl > 0 else 'down' if month.realized_pnl < 0 else '' }}">{{ month.realized_pnl|money(signed=True) }}</td><td>{{ month.trade_count }}</td><td>¥ {{ month.fees|money }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="portfolio-empty"><b>这段时间内没有卖出记录</b><span>调整筛选区间试试。</span></div>{% endif %}
+    {% endif %}
+  </article>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">02</span><div><h2>权益曲线</h2><p>按回合清仓顺序，累计已实现盈亏</p></div></div></div>
+    {% if stats.equity_curve %}
+    <div class="stats-chart-shell stats-equity-shell" data-stats-equity-chart>
+      <script type="application/json" data-stats-equity-data>{{ stats.equity_curve|tojson }}</script>
+      <div class="stats-chart-container" aria-label="累计已实现盈亏走势图"></div>
+      <div class="stock-chart-tooltip" data-stats-tooltip hidden></div>
+    </div>
+    {% else %}<div class="portfolio-empty"><b>这段时间内没有已完成的回合</b><span>调整筛选区间试试。</span></div>{% endif %}
+  </article>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">03</span><div><h2>交易层面统计</h2><p>按完整回合口径</p></div></div></div>
+    <div class="portfolio-metrics stats-metrics-grid stats-metrics-grid-9">
+      <article class="{{ 'positive' if stats.avg_win is not none else '' }}"><small>平均盈利</small><b>{{ stats.avg_win|money(signed=True) if stats.avg_win is not none else '--' }}</b><span>盈利回合平均</span></article>
+      <article class="{{ 'negative' if stats.avg_loss is not none else '' }}"><small>平均亏损</small><b>{{ stats.avg_loss|money if stats.avg_loss is not none else '--' }}</b><span>亏损回合平均</span></article>
+      <article class="{{ 'positive' if stats.max_win is not none else '' }}"><small>最大盈利</small><b>{{ stats.max_win|money(signed=True) if stats.max_win is not none else '--' }}</b></article>
+      <article class="{{ 'negative' if stats.max_loss is not none else '' }}"><small>最大亏损</small><b>{{ stats.max_loss|money if stats.max_loss is not none else '--' }}</b></article>
+      <article><small>连胜 / 连亏</small><b>{{ stats.longest_win_streak }} / {{ stats.longest_loss_streak }}</b><span>最长连胜/连亏</span></article>
+      <article><small>平均持有</small><b>{{ '%d 天'|format(stats.avg_holding_days|round) if stats.avg_holding_days is not none else '--' }}</b><span>平均持仓天数</span></article>
+      <article><small>WIN% / LOSS%</small><b>{{ '%+.1f%%'|format(stats.avg_win_pct) if stats.avg_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(stats.avg_loss_pct) if stats.avg_loss_pct is not none else '--' }}</b><span>盈亏平均收益率</span></article>
+      <article><small>MAX W%/L%</small><b>{{ '%+.1f%%'|format(stats.max_win_pct) if stats.max_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(stats.max_loss_pct) if stats.max_loss_pct is not none else '--' }}</b><span>最大收益率/亏损率</span></article>
+      <article><small>持有天数 盈 / 亏</small><b>{{ '%.1f'|format(stats.avg_holding_days_win) if stats.avg_holding_days_win is not none else '--' }} / {{ '%.1f'|format(stats.avg_holding_days_loss) if stats.avg_holding_days_loss is not none else '--' }}</b><span>盈亏平均持仓天数</span></article>
+    </div>
+  </article>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">04</span><div><h2>操作评级与计划执行</h2><p>来自交易日档案的个股复盘记录</p></div></div></div>
+    {% set review = stats.review_stats %}
+    {% if review.total %}
+    <div class="portfolio-metrics stats-metrics-grid stats-metrics-grid-3">
+      <article><small>复盘条数</small><b>{{ review.total }}</b><span>已保存复盘条数</span></article>
+      <article><small>完成复盘</small><b>{{ review.completed_count }} / {{ review.total }}</b><span>复盘完成率{{ ' · %.0f%%'|format(review.completed_count / review.total * 100) if review.total else '' }}</span></article>
+      <article><small>平均评分</small><b>{{ '%.1f / 4'|format(review.avg_grade) if review.avg_grade is not none else '--' }}</b><span>平均操作评级</span></article>
+    </div>
+    <div class="stats-grade-adherence">
+      <div class="stats-chip-group">
+        <p class="stats-block-label">操作评级分布</p>
+        <div class="stats-chip-row">
+          {% for grade in ['A', 'B', 'C', 'D'] %}
+          {% set count = review.grade_counts[grade] %}
+          <div class="stats-chip-card grade-{{ grade }}">
+            <span class="stats-chip-tag">{{ grade }}</span>
+            <b>{{ count }}</b>
+            <small>{{ '%.0f%%'|format(count / review.total * 100) if review.total else 0 }}</small>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="stats-chip-group">
+        <p class="stats-block-label">计划执行占比{{ '（%d 笔未评价）'|format(review.total - review.adherence_total) if review.total > review.adherence_total else '' }}</p>
+        {% if review.adherence_total %}
+        <div class="stats-chip-row">
+          {% for key, label in [('planned', '按计划执行'), ('valid_improvisation', '合理临时决策'), ('unplanned', '计划外操作')] %}
+          {% set count = review.adherence_counts[key] %}
+          <div class="stats-chip-card adherence-{{ key }}">
+            <span class="stats-chip-tag">{{ label }}</span>
+            <b>{{ count }}</b>
+            <small>{{ '%.0f%%'|format(count / review.adherence_total * 100) if review.adherence_total else 0 }}</small>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p class="empty-note">这段时间的复盘还没有填写计划执行评价</p>{% endif %}
+      </div>
+    </div>
+    {% else %}<div class="portfolio-empty"><b>这段时间内没有保存过个股复盘</b><span>在「交易日档案」里为交易过的股票做一次复盘就会出现在这里。</span></div>{% endif %}
+  </article>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">05</span><div><h2>个股战绩</h2><p>按累计已实现盈亏排序</p></div></div></div>
+    {% if stats.by_ticker %}
+    <div class="ticker-stats-head"><span>股票</span><span>完成回合数</span><span>胜率</span><span>累计盈亏</span><span>平均每回合</span><span>平均持仓天数</span><span></span></div>
+    <div class="ticker-stats-list">
+      {% for item in stats.by_ticker %}
+      <details class="ticker-stat-row">
+        <summary>
+          <span><b>{{ item.stock_name }}</b><small>{{ item.ticker }}</small></span>
+          <span>{{ item.completed_count }}</span>
+          <span>{{ '%.1f%%'|format(item.win_rate) }}</span>
+          <span class="{{ 'up' if item.total_pnl > 0 else 'down' if item.total_pnl < 0 else '' }}">{{ item.total_pnl|money(signed=True) }}{% if item.pnl_pct is not none %} · {{ '+' if item.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(item.pnl_pct) }}{% endif %}</span>
+          <span class="{{ 'up' if item.avg_pnl > 0 else 'down' if item.avg_pnl < 0 else '' }}">{{ item.avg_pnl|money(signed=True) }}</span>
+          <span>{{ '%.1f'|format(item.avg_holding_days) }} 天</span>
+          <i aria-hidden="true">⌄</i>
+        </summary>
+        <div class="ticker-stat-detail">
+          <table class="ticker-episode-table"><thead><tr><th>开仓日</th><th>平仓日</th><th>持仓天数</th><th>盈亏</th><th>盈亏率</th></tr></thead><tbody>
+          {% for round in item.episodes %}<tr><td>{{ round.open_date }}</td><td>{{ round.close_date }}</td><td>{{ round.holding_days }} 天</td><td class="{{ 'up' if round.pnl > 0 else 'down' if round.pnl < 0 else '' }}">{{ round.pnl|money(signed=True) }}</td><td class="{{ 'up' if round.pnl_pct and round.pnl_pct > 0 else 'down' if round.pnl_pct and round.pnl_pct < 0 else '' }}">{{ '+' if round.pnl_pct and round.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(round.pnl_pct) if round.pnl_pct is not none else '—' }}</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}<div class="portfolio-empty"><b>这段时间内没有已完成的回合</b><span>调整筛选区间试试。</span></div>{% endif %}
+  </article>
+
+  {% if stats.us_stock_enabled %}
+  {% set us = stats.us_stats %}
+  <div class="currency-section-divider"><span class="currency-section-divider-tag">USD</span><div><b>以下为美股统计</b><p>独立美元计价，与上方人民币数据完全分开，从这里开始不再是A股内容</p></div></div>
+  <section class="portfolio-metrics stats-metrics-grid stats-metrics-grid-8" aria-label="美股统计摘要">
+    <article><small>完成回合</small><b>{{ us.completed_count if us else 0 }}</b><span>已完成回合{{ '（另有 %d 个持仓中）'|format(us.open_count) if us and us.open_count else '' }}</span></article>
+    <article><small>股票数</small><b>{{ us.distinct_tickers if us else 0 }}</b><span>覆盖股票数</span></article>
+    <article class="{{ 'positive' if us and us.total_pnl > 0 else 'negative' if us and us.total_pnl < 0 else '' }}"><small>已实现盈亏</small><b>$ {{ us.total_pnl|money(signed=True) if us else '0.00' }}</b><span>本期已实现盈亏</span></article>
+    <article class="{{ 'positive' if us and us.expectancy is not none and us.expectancy > 0 else 'negative' if us and us.expectancy is not none and us.expectancy < 0 else '' }}"><small>期望值</small><b>{{ '$ ' ~ us.expectancy|money(signed=True) if us and us.expectancy is not none else '--' }}</b><span>期望值 · 平均每回合盈亏</span></article>
+    <article class="{{ 'positive' if us and us.win_rate is not none and us.win_rate >= 50 else 'negative' if us and us.win_rate is not none else '' }}"><small>胜率</small><b>{{ '%.1f%%'|format(us.win_rate) if us and us.win_rate is not none else '--' }}</b><span>{{ us.win_count if us else 0 }} 胜 / {{ us.loss_count if us else 0 }} 负{{ ' / %d 平'|format(us.breakeven_count) if us and us.breakeven_count else '' }}</span></article>
+    <article class="{{ 'positive' if us and us.profit_factor is not none and us.profit_factor >= 1 else 'negative' if us and us.profit_factor is not none else '' }}"><small>盈亏比</small><b>{{ '%.2f'|format(us.profit_factor) if us and us.profit_factor is not none else '--' }}</b></article>
+    <article class="{{ 'negative' if us and us.total_fees else '' }}"><small>手续费</small><b>$ {{ us.total_fees|money if us else '0.00' }}</b><span>手续费合计{{ ' · 占成交额 %.2f%%'|format(us.fee_rate_pct) if us and us.fee_rate_pct is not none else '' }}</span></article>
+    <article><small>美股</small><b>独立美元</b><span>不与上方人民币数字合并</span></article>
+  </section>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">06</span><div><h2>交易层面统计（美股）</h2><p>按完整回合口径</p></div></div></div>
+    <div class="portfolio-metrics stats-metrics-grid stats-metrics-grid-9">
+      <article class="{{ 'positive' if us and us.avg_win is not none else '' }}"><small>平均盈利</small><b>{{ '$ ' ~ us.avg_win|money(signed=True) if us and us.avg_win is not none else '--' }}</b><span>盈利回合平均</span></article>
+      <article class="{{ 'negative' if us and us.avg_loss is not none else '' }}"><small>平均亏损</small><b>{{ '$ ' ~ us.avg_loss|money if us and us.avg_loss is not none else '--' }}</b><span>亏损回合平均</span></article>
+      <article class="{{ 'positive' if us and us.max_win is not none else '' }}"><small>最大盈利</small><b>{{ '$ ' ~ us.max_win|money(signed=True) if us and us.max_win is not none else '--' }}</b></article>
+      <article class="{{ 'negative' if us and us.max_loss is not none else '' }}"><small>最大亏损</small><b>{{ '$ ' ~ us.max_loss|money if us and us.max_loss is not none else '--' }}</b></article>
+      <article><small>连胜 / 连亏</small><b>{{ us.longest_win_streak if us else 0 }} / {{ us.longest_loss_streak if us else 0 }}</b><span>最长连胜/连亏</span></article>
+      <article><small>平均持有</small><b>{{ '%d 天'|format(us.avg_holding_days|round) if us and us.avg_holding_days is not none else '--' }}</b><span>平均持仓天数</span></article>
+      <article><small>WIN% / LOSS%</small><b>{{ '%+.1f%%'|format(us.avg_win_pct) if us and us.avg_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(us.avg_loss_pct) if us and us.avg_loss_pct is not none else '--' }}</b><span>盈亏平均收益率</span></article>
+      <article><small>MAX W%/L%</small><b>{{ '%+.1f%%'|format(us.max_win_pct) if us and us.max_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(us.max_loss_pct) if us and us.max_loss_pct is not none else '--' }}</b><span>最大收益率/亏损率</span></article>
+      <article><small>持有天数 盈 / 亏</small><b>{{ '%.1f'|format(us.avg_holding_days_win) if us and us.avg_holding_days_win is not none else '--' }} / {{ '%.1f'|format(us.avg_holding_days_loss) if us and us.avg_holding_days_loss is not none else '--' }}</b><span>盈亏平均持仓天数</span></article>
+    </div>
+  </article>
+
+  <article class="panel portfolio-panel">
+    <div class="panel-title"><div><span class="section-index">07</span><div><h2>个股战绩（美股）</h2><p>按累计已实现盈亏排序</p></div></div></div>
+    {% if us and us.by_ticker %}
+    <div class="ticker-stats-head"><span>股票</span><span>完成回合数</span><span>胜率</span><span>累计盈亏</span><span>平均每回合</span><span>平均持仓天数</span><span></span></div>
+    <div class="ticker-stats-list">
+      {% for item in us.by_ticker %}
+      <details class="ticker-stat-row">
+        <summary>
+          <span><b>{{ item.stock_name }}</b><small>{{ item.ticker }} · US</small></span>
+          <span>{{ item.completed_count }}</span>
+          <span>{{ '%.1f%%'|format(item.win_rate) }}</span>
+          <span class="{{ 'up' if item.total_pnl > 0 else 'down' if item.total_pnl < 0 else '' }}">$ {{ item.total_pnl|money(signed=True) }}{% if item.pnl_pct is not none %} · {{ '+' if item.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(item.pnl_pct) }}{% endif %}</span>
+          <span class="{{ 'up' if item.avg_pnl > 0 else 'down' if item.avg_pnl < 0 else '' }}">$ {{ item.avg_pnl|money(signed=True) }}</span>
+          <span>{{ '%.1f'|format(item.avg_holding_days) }} 天</span>
+          <i aria-hidden="true">⌄</i>
+        </summary>
+        <div class="ticker-stat-detail">
+          <table class="ticker-episode-table"><thead><tr><th>开仓日</th><th>平仓日</th><th>持仓天数</th><th>盈亏</th><th>盈亏率</th></tr></thead><tbody>
+          {% for round in item.episodes %}<tr><td>{{ round.open_date }}</td><td>{{ round.close_date }}</td><td>{{ round.holding_days }} 天</td><td class="{{ 'up' if round.pnl > 0 else 'down' if round.pnl < 0 else '' }}">$ {{ round.pnl|money(signed=True) }}</td><td class="{{ 'up' if round.pnl_pct and round.pnl_pct > 0 else 'down' if round.pnl_pct and round.pnl_pct < 0 else '' }}">{{ '+' if round.pnl_pct and round.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(round.pnl_pct) if round.pnl_pct is not none else '—' }}</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}<div class="portfolio-empty"><b>这段时间内没有已完成的美股回合</b><span>在「持仓与交易」里补录一笔美股成交就会出现在这里。</span></div>{% endif %}
+  </article>
+  {% endif %}
+
+  <footer class="today-footer"><span>区间成交额：¥ {{ stats.total_turnover|money }}{% if stats.us_stock_enabled and stats.us_stats %} · $ {{ stats.us_stats.total_turnover|money }}{% endif %}</span><strong>仅用于个人复盘与记账，不构成投资建议</strong></footer>
+</section>
+<script src="{{ url_for('static', path='/vendor/layui/layui.js') }}" defer></script>
+{% endblock %}

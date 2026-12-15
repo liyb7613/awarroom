@@ -1,0 +1,61 @@
+{% if view.fatal_error %}
+  <section class="panel module-empty async-load-error">
+    <b>市场结构数据暂不可用</b>
+    <span>{{ view.fatal_error }}</span>
+    <button type="button" data-async-retry>重新加载</button>
+  </section>
+{% else %}
+  <nav class="structure-date-nav mainlines-date-nav" aria-label="市场结构交易日导航">
+    {% if view.structure_nav.older_date %}<a href="/market-mainlines?date={{ view.structure_nav.older_date }}" data-async-nav data-async-url="/market-mainlines/content?date={{ view.structure_nav.older_date }}" aria-label="前一交易日">‹</a>{% else %}<span>‹</span>{% endif %}
+    <div><small>分析日</small><b>{{ view.selected_date }}</b><em>{{ view.structure_summary.trend_label }} · {{ view.structure_summary.theme_label }}</em></div>
+    {% if view.structure_nav.newer_date %}<a href="/market-mainlines?date={{ view.structure_nav.newer_date }}" data-async-nav data-async-url="/market-mainlines/content?date={{ view.structure_nav.newer_date }}" aria-label="后一交易日">›</a>{% else %}<span>›</span>{% endif %}
+    <form method="get" action="/market-mainlines" data-async-form data-async-action="/market-mainlines/content">
+      <label for="structure-date"><b>切换交易日</b></label>
+      <select id="structure-date" name="date" data-submit-on-change aria-label="选择市场结构交易日">
+        {% for option in view.structure_nav.date_options %}<option value="{{ option }}" {% if option == view.selected_date %}selected{% endif %}>{{ option }}</option>{% endfor %}
+      </select>
+      <button type="submit">查看</button>
+    </form>
+    <div class="structure-freshness"><small>数据来源</small><b>{{ view.source }}</b><span>更新 {{ view.updated_at }}</span></div>
+    <button class="refresh-button"
+            type="button"
+            data-async-refresh
+            data-async-url="/market-mainlines/refresh?date={{ view.selected_date }}">
+      <span class="refresh-icon">↻</span>刷新
+    </button>
+  </nav>
+
+  {% set effective_date = view.trend_breadth.date if view.trend_breadth and view.trend_breadth.date else view.selected_date %}
+  {% if view.trend_breadth.is_live %}
+    <div class="mainlines-warning mainlines-live-notice">
+      <b>{{ view.session.label }} · 实时估算</b>
+      <span>当前趋势广度基于盘中最新价格实时估算，不是最终收盘结果，收盘定稿后会自动更新为正式数据；对比基准为最近一个已完成交易日（{{ view.trend_breadth.previous_date or view.session.previous_trade_date }}）。</span>
+    </div>
+  {% elif view.selected_date == view.session.today and effective_date != view.selected_date %}
+    <div class="mainlines-warning mainlines-fallback-notice">
+      <b>{{ view.session.label }}</b>
+      <span>
+        {% if view.session.phase in ('pre_market', 'auction') %}
+          今天（{{ view.selected_date }}）还没开盘，今日的日线数据还不存在；
+        {% elif view.session.phase in ('morning', 'midday', 'afternoon', 'closing') %}
+          今天（{{ view.selected_date }}）的盘中实时估算暂时无法获取；
+        {% else %}
+          今天（{{ view.selected_date }}）已经收盘，正式数据正在生成或同步中；
+        {% endif %}
+        以下展示的是最近一个已完成交易日（{{ effective_date }}）的市场结构作为参考，数据就绪后刷新即可看到今天的正式结果。
+      </span>
+    </div>
+  {% endif %}
+
+  {% if view.warnings %}<div class="mainlines-warning"><b>部分数据提示</b><span>{{ view.warnings|join('；') }}</span></div>{% endif %}
+
+  {% include "partials/trend_breadth.html" %}
+  {% include "partials/theme_strength.html" %}
+  {% include "partials/hot_stocks.html" %}
+
+  <footer class="today-footer">
+    <span>趋势：同花顺本地日线 · 题材：同花顺涨停池 · 关注度：同花顺热股榜</span>
+    <span>{{ view.selected_date }} 收盘口径 · 支持历史交易日切换</span>
+    <strong>仅供复盘研究 · 非投资建议</strong>
+  </footer>
+{% endif %}

@@ -1,0 +1,60 @@
+{% if view.fatal_error %}
+  <section class="panel module-empty async-load-error">
+    <b>市场决策数据暂时无法读取</b>
+    <span>{{ view.fatal_error }}</span>
+    <button type="button" data-async-retry>重新加载</button>
+  </section>
+{% else %}
+  {% for warning in view.warnings %}
+    <div class="warning-banner">{{ warning }}</div>
+  {% endfor %}
+  {% if view.next_day_reminder %}
+    <div class="reminder-banner"><b>{{ view.next_day_reminder.date }} 复盘留言</b><span>{{ view.next_day_reminder.note }}</span></div>
+  {% endif %}
+  {# 市场摘要: one row of the numbers a decision actually starts from; the
+     full 情绪对照 and 市场结构与主线 are still here, one click away. #}
+  {% set prev = view.emotion.previous %}
+  {% set sel = view.emotion.selected %}
+  {% set change = view.emotion.change %}
+  {% set summary = view.structure_summary %}
+  <section class="panel market-digest" aria-label="市场摘要">
+    <div class="market-digest-row">
+      <div class="digest-head">
+        <b>市场摘要</b>
+        <small>{{ sel.date }}{% if view.session.is_trading_day and sel.date == view.session.today and view.emotion.is_live %} · 盘中实时{% else %} · 最近定稿{% endif %}</small>
+      </div>
+      <div class="digest-item">
+        <small>情绪评级</small>
+        <b>{{ prev.rating_text if prev.available else '—' }}<i>→</i>{{ sel.rating_text if sel.available else '—' }}</b>
+        <span class="emotion-change {{ change.tone }}">{{ change.label }}</span>
+      </div>
+      <div class="digest-item">
+        <small>赚钱效应</small>
+        <b>{{ sel.money_effect_text if sel.available else '—' }}</b>
+        {% if change.effect_delta is not none %}<span class="{{ 'up' if change.effect_delta > 0 else 'down' if change.effect_delta < 0 else 'muted' }}">{{ '%+.1f'|format(change.effect_delta) }} 个百分点</span>{% endif %}
+      </div>
+      <div class="digest-item">
+        <small>涨停 / 跌停 / 炸板</small>
+        <b>{% if sel.available %}<em class="up">{{ sel.total }}</em> / <em class="down">{{ sel.limit_down_count }}</em> / {{ sel.broken_count }}{% else %}—{% endif %}</b>
+        {% if sel.available %}<span>最高 {{ sel.highest }} 板</span>{% endif %}
+      </div>
+      <div class="digest-item">
+        <small>市场结构</small>
+        <b>{% if summary.available and summary.trend_available %}<span class="trend-state {{ summary.trend_tone }}">{{ summary.trend_label }}</span>{% else %}—{% endif %}</b>
+      </div>
+      <div class="digest-item digest-themes">
+        <small>主线前三</small>
+        {% if summary.available and summary.theme_available and summary.themes %}
+          <span class="digest-theme-list">{% for theme in summary.themes[:3] %}<a href="/market-emotion?date={{ summary.date }}&theme={{ theme.name }}">{{ theme.name }}<em>{{ theme.count }}</em></a>{% endfor %}</span>
+        {% else %}<b>—</b>{% endif %}
+      </div>
+    </div>
+    <details class="market-digest-details">
+      <summary><span class="when-closed">展开完整对比</span><span class="when-open">收起</span></summary>
+      <div class="market-digest-full">
+        {% include "partials/emotion_compare.html" %}
+        {% include "partials/market_structure_summary.html" %}
+      </div>
+    </details>
+  </section>
+{% endif %}

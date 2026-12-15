@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}VCP 计划 · A 股复盘控制台{% endblock %}
+
+{% block page %}
+  <header class="topbar mainlines-topbar">
+    <div class="console-title">
+      <span class="console-mark">V</span>
+      <div>
+        <h1>VCP 计划</h1>
+        <p class="console-subtitle">每天收盘后：明天能不能开新仓、买什么、卖什么、持仓怎么样。和提醒邮件是同一份内容</p>
+      </div>
+    </div>
+  </header>
+
+  <section class="today-body vcp-plan-body">
+    {% include "partials/vcp_plan_toolbar.html" %}
+    <div id="vcp-plan-content" class="async-data-region"
+         data-async-src="/vcp-plan/content" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status">
+        <span class="loader-spinner" aria-hidden="true"></span>
+        <b>正在整理今天的计划</b>
+        <small>读收盘后算好的结果和你的持仓</small>
+      </div>
+    </div>
+  </section>
+{% endblock %}

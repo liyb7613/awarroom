@@ -1,0 +1,133 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<nav class="structure-date-nav mainlines-date-nav" aria-label="龙虎榜交易日导航">
+  {% if view.date_nav.older_date %}<a href="/market-dragon-tiger?date={{ view.date_nav.older_date }}" data-async-nav data-async-url="/market-dragon-tiger/content?date={{ view.date_nav.older_date }}" aria-label="前一交易日">‹</a>{% else %}<span>‹</span>{% endif %}
+  <div><small>分析日</small><b>{{ view.selected_date }}</b><em>{{ view.rows|length }} 条上榜记录</em></div>
+  {% if view.date_nav.newer_date %}<a href="/market-dragon-tiger?date={{ view.date_nav.newer_date }}" data-async-nav data-async-url="/market-dragon-tiger/content?date={{ view.date_nav.newer_date }}" aria-label="后一交易日">›</a>{% else %}<span>›</span>{% endif %}
+  <form method="get" action="/market-dragon-tiger" data-async-form data-async-action="/market-dragon-tiger/content">
+    <label for="dragon-tiger-date"><b>切换交易日</b></label>
+    <select id="dragon-tiger-date" name="date" data-submit-on-change aria-label="选择龙虎榜交易日">
+      {% for option in view.date_nav.date_options %}<option value="{{ option }}" {% if option == view.selected_date %}selected{% endif %}>{{ option }}</option>{% endfor %}
+    </select>
+    <button type="submit">查看</button>
+  </form>
+  <div class="structure-freshness"><small>数据来源</small><b>同花顺龙虎榜</b><span>更新 {{ view.updated_at or '尚未同步' }}</span></div>
+  <button class="refresh-button"
+          type="button"
+          data-async-refresh
+          data-async-url="/market-dragon-tiger/refresh?date={{ view.selected_date }}">
+    <span class="refresh-icon">↻</span>刷新
+  </button>
+</nav>
+
+{% if view.fallback_notice %}
+  <div class="mainlines-warning mainlines-fallback-notice">
+    <b>暂无法查看该日期</b>
+    <span>{{ view.fallback_notice }}</span>
+  </div>
+{% endif %}
+
+{% if view.error and not view.rows %}
+  <section class="panel module-empty async-load-error">
+    <b>龙虎榜数据暂不可用</b>
+    <span>{{ view.error }}</span>
+    <button type="button" data-async-retry>重新加载</button>
+  </section>
+{% elif not view.rows %}
+  <section class="panel module-empty">
+    <b>{{ view.selected_date }} 没有龙虎榜数据</b>
+    <span>可能是非交易日，或者数据尚未同步，点击右上角"刷新"重试。</span>
+  </section>
+{% else %}
+  {% if view.kpis %}
+    <section class="metrics-grid dragon-tiger-kpis" aria-label="龙虎榜核心指标">
+      <article class="metric-card">
+        <div class="metric-heading"><span>上榜股票</span></div>
+        <strong>{{ view.kpis.stock_count }}</strong><small>{{ view.rows|length }} 条上榜记录</small>
+      </article>
+      <article class="metric-card {% if view.kpis.total_net_text.startswith('+') %}hero-red{% else %}hero-green{% endif %}">
+        <div class="metric-heading"><span>市场净买入合计</span></div>
+        <strong>{{ view.kpis.total_net_text }}</strong><small>全部上榜股票净买入求和</small>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>机构参与</span></div>
+        <strong>{{ view.kpis.org_count }}</strong><small>只股票有机构专用席位</small>
+      </article>
+      <article class="metric-card">
+        <div class="metric-heading"><span>游资参与</span></div>
+        <strong>{{ view.kpis.hot_money_count }}</strong><small>只股票有知名游资席位</small>
+      </article>
+    </section>
+  {% endif %}
+
+  {% if view.ranking_lists %}
+    <section class="dt-rankings" aria-label="龙虎榜多维排行">
+      {% for ranking in view.ranking_lists %}
+        <article class="panel dt-rank-card">
+          <div class="panel-title"><div><h3>{{ ranking.label }}</h3></div></div>
+          <div class="dt-rank-rows">
+            {% for item in ranking.rows %}
+              <a class="dt-rank-row" href="{{ ql.quote_href(item.ticker, '龙虎榜', return_to) }}" title="在专业看盘中查看 K 线">
+                <span class="dt-rank-index">{{ loop.index }}</span>
+                <span class="dt-rank-name">{{ item.name }}</span>
+                <span class="dt-rank-value {{ item.direction }}">{{ item.value_text }}</span>
+                <span class="dt-rank-bar"><i class="{{ item.direction }}" style="width:{{ item.width }}%"></i></span>
+              </a>
+            {% else %}
+              <p class="dt-rank-empty">今日无数据</p>
+            {% endfor %}
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  <article class="panel dragon-tiger-panel" data-dt-panel>
+    <div class="panel-title">
+      <div><span class="section-index">02</span><div><h2>全部上榜明细</h2><p>按净买入额从高到低排序，条形长度按当日最大净流入/流出相对缩放</p></div></div>
+      <div class="financials-metric-tabs dt-seat-filter" role="tablist" aria-label="按席位类型筛选">
+        <button type="button" data-dt-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-dt-filter="org" aria-pressed="false">机构</button>
+        <button type="button" data-dt-filter="hot_money" aria-pressed="false">游资</button>
+      </div>
+    </div>
+    <div class="table-scroll" tabindex="0">
+      <table class="dragon-tiger-table">
+        <thead><tr><th>股票</th><th>涨跌幅</th><th>净买入</th><th>资金方向</th><th>席位类型</th><th>游资席位</th><th>上榜原因 / 概念</th></tr></thead>
+        <tbody>
+          {% for item in view.rows %}
+            <tr data-dt-row data-org="{{ 'true' if item.is_org else 'false' }}" data-hot-money="{{ 'true' if item.is_hot_money else 'false' }}">
+              <td><a class="pool-stock-link" href="{{ ql.quote_href(item.ticker, '龙虎榜', return_to) }}" title="在专业看盘中查看 K 线"><b>{{ item.name }}</b><small>{{ item.thscode }}</small></a></td>
+              <td class="{% if item.change_pct and item.change_pct >= 0 %}up{% else %}down{% endif %}">{{ '%+.2f'|format(item.change_pct or 0) }}%</td>
+              <td class="mono {% if item.flow_direction == 'buy' %}up{% else %}down{% endif %}">{{ '%+.0f'|format((item.net_value or 0) / 10000) }}万</td>
+              <td>
+                <div class="dt-flow-bar" title="买入 {{ '%.0f'|format((item.buy_value or 0) / 10000) }}万 · 卖出 {{ '%.0f'|format((item.sell_value or 0) / 10000) }}万">
+                  <i class="dt-flow-fill {{ item.flow_direction }}" style="width:{{ item.flow_width }}%"></i>
+                </div>
+              </td>
+              <td>
+                {% if item.is_org %}<span class="dt-badge dt-badge-org">机构</span>{% endif %}
+                {% if item.is_hot_money %}<span class="dt-badge dt-badge-hot">游资</span>{% endif %}
+                {% if not item.is_org and not item.is_hot_money %}<span class="dt-badge dt-badge-plain">营业部</span>{% endif %}
+              </td>
+              <td class="dt-seat-col" {% if item.hot_money_names %}title="{{ item.hot_money_names|replace('+', '、') }}"{% endif %}>
+                {% if item.hot_money_names %}{{ item.hot_money_names|replace('+', '、') }}{% else %}—{% endif %}
+              </td>
+              <td class="reason">
+                {% if item.limit_reason %}{{ item.limit_reason }}{% endif %}
+                {% if item.concept_names %}<span class="dt-concepts">{{ item.concept_names }}</span>{% endif %}
+                {% if not item.limit_reason and not item.concept_names %}—{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          <tr data-dt-empty hidden><td colspan="7" class="table-empty">没有匹配的股票</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <footer class="today-footer">
+    <span>数据源：同花顺龙虎榜 · 机构显示为匿名净买入，游资已知名称的会显示具体席位</span>
+    <span>{{ view.selected_date }} 收盘口径 · 支持近一年内历史交易日切换</span>
+    <strong>仅供复盘研究 · 非投资建议</strong>
+  </footer>
+{% endif %}

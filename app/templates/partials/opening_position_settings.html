@@ -1,0 +1,31 @@
+<article id="opening-position-settings" class="panel opening-position-settings">
+  <div class="panel-title">
+    <div><span class="section-index">09</span><div><h2>期初持仓管理</h2><p>仅用于首次建账或补录系统启用前已有持仓</p></div></div>
+    <span class="account-state">{{ opening_positions|length }} 条期初记录</span>
+  </div>
+  {% if opening_message %}<div class="feedback-message success">{{ opening_message }}</div>{% endif %}
+  {% if opening_error %}<div class="feedback-message error" role="alert">{{ opening_error }}</div>{% endif %}
+  <div class="opening-settings-layout">
+    <div class="opening-settings-existing">
+      <div class="opening-note"><b>这是建账工具，不是日常成交入口</b><span>只建立系统接管时的数量与成本起点，不生成买入流水，也不删除历史成交。同一代码重新保存会建立新的持仓基准；保存前的成交仍留在账本，但不再重复影响当前数量。</span></div>
+      {% if opening_positions %}<div class="opening-baseline-list">
+        {% for item in opening_positions %}<div><span class="market-chip">{{ item.market }}</span><b>{{ item.stock_name }} <small>{{ item.ticker }}</small></b><span data-sensitive-value>{{ item.quantity }} 股 · 可用 {{ item.available_quantity }}</span><strong data-sensitive-value>成本 ¥{{ item.unit_cost|money(4) }}</strong><time>{{ item.as_of_date }}</time></div>{% endfor %}
+      </div>{% else %}<div class="settings-empty-baseline"><b>尚未导入期初持仓</b><span>如果启用系统时没有持仓，可以保持为空。</span></div>{% endif %}
+    </div>
+    <form method="post" action="/portfolio/openings" class="portfolio-form opening-settings-form">
+      <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="account_id" value="main"><input type="hidden" name="return_to" value="settings">
+      <label><span>基准日期</span><input type="date" name="as_of_date" value="{{ today_date }}" required></label>
+      <label class="stock-picker" data-stock-picker data-required>
+        <span>股票</span>
+        <input type="text" data-stock-picker-input placeholder="代码 / 名称 / 拼音缩写" autocomplete="off">
+        <div class="stock-picker-results" data-stock-picker-results hidden></div>
+        <input type="hidden" name="ticker" data-stock-picker-ticker>
+        <input type="hidden" name="stock_name" data-stock-picker-name>
+      </label>
+      <label><span>持仓数量</span><input type="number" name="quantity" min="1" step="1" data-opening-quantity required></label>
+      <label><span>当前可用数量</span><input type="number" name="available_quantity" min="0" step="1" data-opening-available required><small>默认跟随持仓数量；当日买入等情况可单独修改</small></label><label><span>券商成本价</span><input type="number" name="unit_cost" min="0.001" step="0.0001" required></label>
+      <label class="wide"><span>备注</span><textarea name="note" rows="2" maxlength="500" placeholder="可选：建仓背景或数据来源"></textarea></label>
+      <button class="secondary-button" type="submit">保存期初持仓</button>
+    </form>
+  </div>
+</article>

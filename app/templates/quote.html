@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}{% if stock %}{{ stock.name }} {{ stock.ticker }} · 专业看盘{% else %}专业看盘{% endif %}{% endblock %}
+
+{% block head_extra %}
+<!-- Self-hosted (app/static/vendor/layui/), not loaded from jsdelivr — that
+     CDN is unreachable/very slow from mainland China, and this is a
+     render-blocking stylesheet, so the whole page (including the K-line
+     chart, which only starts rendering after the page settles) would hang
+     waiting on it for users there. Loaded before app.css so app.css's own
+     rules win the cascade for any shared selector (body/a/button/input)
+     layui.css also resets — without this ordering, layui's global reset
+     would silently override the app's own base styles on every element on
+     this page, not just the dropdown. -->
+<link rel="stylesheet" href="{{ url_for('static', path='/vendor/layui/css/layui.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="quote-shell quote-terminal side-tab-list">
+  <header class="topbar quote-topbar">
+    <a class="quote-brand" href="/" aria-label="返回系统首页" title="返回系统首页">
+      <svg width="17" height="17" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M32,32 C32,20 14,20 14,32 C14,44 32,44 32,32 Z" fill="none" stroke="#ff5d68" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32,32 C32,20 50,20 50,32 C50,44 32,44 32,32 Z" fill="none" stroke="#43c58a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="32" cy="32" r="2.8" fill="#ffffff"/>
+      </svg>
+      <span>War Room</span>
+    </a>
+    {% if return_to %}<a class="quote-return-to" href="{{ return_to }}">← 返回{{ return_label or '' }}</a>{% endif %}
+    <div class="quote-search" data-quote-search>
+      <input type="search" data-quote-search-input placeholder="搜索股票代码或名称" autocomplete="off" aria-label="搜索股票">
+      <div class="quote-search-results" data-quote-search-results hidden></div>
+    </div>
+  </header>
+  <button type="button" class="quote-watchlist-toggle" data-quote-watchlist-toggle title="显示/隐藏自选清单" aria-label="显示/隐藏自选清单">☰</button>
+  {# 占位底框：各区域的分隔线原本由面板内容自己画，加载中内容还没来时页面会"断开"。
+     这几块常驻在网格里、排在内容前面，内容加载后正好盖住它们。 #}
+  <div class="quote-frame quote-frame-tools" aria-hidden="true"></div>
+  <div class="quote-frame quote-frame-sidetop" aria-hidden="true"></div>
+  <div class="quote-frame quote-frame-rail" aria-hidden="true"></div>
+  <div class="quote-frame quote-frame-info" aria-hidden="true"></div>
+  <div class="quote-frame quote-frame-list" aria-hidden="true"></div>
+  {# 右侧栏的两个标签：「自选」= 一行精简卡片 + 自选列表；「个股」= 完整卡片 + 持仓/跟踪/计划/记录/龙虎榜。
+     选择记在 localStorage，切换只改 shell 上的 class（side-tab-list / side-tab-stock）。 #}
+  <div class="quote-side-tabs" role="tablist" aria-label="右侧栏">
+    <button type="button" role="tab" data-quote-side-tab="list" aria-selected="true">自选</button>
+    <button type="button" role="tab" data-quote-side-tab="stock" aria-selected="false">个股</button>
+  </div>
+  <div class="quote-body">
+    {% if stock %}
+    <div class="quote-region async-data-region" data-quote-region data-quote-initial-ticker="{{ stock.ticker }}" data-async-src="/quote/{{ stock.ticker }}/panel" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status"><span class="loader-spinner" aria-hidden="true"></span><b>正在读取 {{ stock.name }} 的行情</b><small>K线随后显示</small></div>
+    </div>
+    {% else %}
+    <div class="quote-region async-data-region" data-quote-region>
+      <div class="quote-empty">
+        <span>◎</span>
+        <div><b>搜索一只股票开始看盘</b><small>支持全市场任意 A 股代码或名称</small></div>
+      </div>
+    </div>
+    {% endif %}
+    <aside class="quote-watchlist async-data-region" data-quote-watchlist data-async-src="/quote/watchlist{% if stock %}?active={{ stock.ticker }}{% endif %}" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status"><span class="loader-spinner" aria-hidden="true"></span><b>正在读取自选清单</b></div>
+    </aside>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-plan-modal hidden>
+    <div class="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-plan-modal-title">
+      <header>
+        <h3 id="quote-plan-modal-title">加入次日计划 <span data-quote-plan-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-plan-modal-close aria-label="关闭">×</button>
+      </header>
+      <form data-quote-plan-modal-form>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <input type="hidden" name="target_date" data-quote-plan-modal-target-date>
+        <p class="quote-modal-error" data-quote-plan-modal-error hidden></p>
+        <div class="quote-modal-row">
+          <label><span>所属题材</span><input name="theme" maxlength="60" placeholder="可补充主线题材"></label>
+          <label><span>计划动作</span><select name="planned_action">
+            <option selected>突破确认</option><option>观察</option><option>低吸等待</option><option>回踩确认</option><option>回避</option>
+          </select></label>
+        </div>
+        <label><span>关注理由</span><input name="rationale" maxlength="500" data-quote-plan-modal-rationale></label>
+        <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="3" required placeholder="什么竞价、开盘或承接条件满足后才允许执行"></textarea></label>
+        <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="3" required placeholder="出现什么情况立即放弃"></textarea></label>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-plan-modal-close>取消</button>
+          <button type="submit" class="primary-button">确认加入计划</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-track-modal hidden>
+    <div class="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-track-modal-title">
+      <header>
+        <h3 id="quote-track-modal-title">加入个股跟踪 <span data-quote-track-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-track-modal-close aria-label="关闭">×</button>
+      </header>
+      <form data-quote-track-modal-form>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <p class="quote-modal-error" data-quote-track-modal-error hidden></p>
+        <label><span>所属题材</span><input name="theme" maxlength="80" placeholder="可选，例如：固态电池"></label>
+        <label><span>本次开始跟踪的原因</span><textarea name="start_reason" maxlength="600" rows="3" required placeholder="发现了什么变化，为什么现在加入跟踪池"></textarea></label>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-track-modal-close>取消</button>
+          <button type="submit" class="primary-button">确认加入跟踪</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-untrack-modal hidden>
+    <div class="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-untrack-modal-title">
+      <header>
+        <h3 id="quote-untrack-modal-title">停止跟踪 <span data-quote-untrack-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-untrack-modal-close aria-label="关闭">×</button>
+      </header>
+      <form data-quote-untrack-modal-form>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <p class="quote-modal-error" data-quote-untrack-modal-error hidden></p>
+        <div class="quote-untrack-reasons" role="group" aria-label="常用原因">
+          {% for reason in ['逻辑失效', '走势转弱', '已转为持仓', '不再关注'] %}<button type="button" data-untrack-reason="{{ reason }}">{{ reason }}</button>{% endfor %}
+        </div>
+        <label><span>停止原因</span><textarea name="reason" rows="2" maxlength="600" required placeholder="点上面的常用原因，或者自己写一句"></textarea></label>
+        <p class="quote-modal-hint">本次跟踪周期在今天结束，所有记录都保留；以后重新加入会开始新的周期。</p>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-untrack-modal-close>取消</button>
+          <button type="submit" class="primary-button">确认停止跟踪</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-notes-modal hidden>
+    <div class="quote-modal quote-modal-large" role="dialog" aria-modal="true" aria-labelledby="quote-notes-modal-title">
+      <header>
+        <h3 id="quote-notes-modal-title">记录 <span data-quote-notes-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-notes-modal-close aria-label="关闭">×</button>
+      </header>
+      <div class="quote-research-history" data-quote-notes-history></div>
+      <form data-quote-notes-modal-form>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <p class="quote-modal-error" data-quote-notes-modal-error hidden></p>
+        <label><span>记一笔想法、判断或计划</span><textarea name="content" rows="3" maxlength="2500" required placeholder="发生了什么？你当时如何判断？"></textarea></label>
+        <details class="quote-record-judgment" data-quote-record-judgment>
+          <summary>补充判断（可选）</summary>
+          <div class="quote-modal-row">
+            <label><span>逻辑变化</span><select name="thesis_change">
+              <option value="" selected>不填</option>
+              <option value="unchanged">逻辑不变</option>
+              <option value="strengthened">逻辑加强</option>
+              <option value="weakened">逻辑减弱</option>
+              <option value="invalidated">逻辑失效</option>
+            </select></label>
+            <label><span>标签</span><input name="tags" maxlength="220" placeholder="放量、突破、承接…"></label>
+          </div>
+          <div class="quote-modal-row">
+            <label><span>下一步等待的信号</span><textarea name="next_signal" rows="2" maxlength="1500"></textarea></label>
+            <label><span>风险与失效条件变化</span><textarea name="risk_note" rows="2" maxlength="1500"></textarea></label>
+          </div>
+        </details>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-notes-modal-close>取消</button>
+          <button type="submit" class="primary-button">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-daily-plan-modal hidden>
+    <div class="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-daily-plan-modal-title">
+      <header>
+        <h3 id="quote-daily-plan-modal-title">加入 <span data-quote-daily-plan-modal-date></span> 计划 <span data-quote-daily-plan-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-daily-plan-modal-close aria-label="关闭">×</button>
+      </header>
+      <form data-quote-daily-plan-modal-form>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <p class="quote-modal-error" data-quote-daily-plan-modal-error hidden></p>
+        <div class="quote-modal-row">
+          <label><span>所属题材</span><input name="theme" maxlength="60" placeholder="可选"></label>
+          <label><span>计划动作</span><select name="planned_action">
+            <option>观察</option><option>低吸等待</option><option>突破确认</option>
+            <option>回踩确认</option><option>持有观察</option><option>减仓处理</option><option>回避</option>
+          </select></label>
+        </div>
+        <label><span>关注理由</span><input name="rationale" maxlength="500" placeholder="可选"></label>
+        <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="2" placeholder="满足什么条件才允许执行（可选）"></textarea></label>
+        <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="2" placeholder="出现什么情况就放弃计划（可选）"></textarea></label>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-daily-plan-modal-close>取消</button>
+          <button type="submit" class="primary-button">加入计划</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-plan-detail-modal hidden>
+    <div class="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-plan-detail-modal-title">
+      <header>
+        <h3 id="quote-plan-detail-modal-title"><span data-quote-plan-detail-modal-date></span> 计划详情 <span data-quote-plan-detail-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-plan-detail-modal-close aria-label="关闭">×</button>
+      </header>
+      <p class="quote-modal-error" data-quote-plan-detail-modal-error hidden></p>
+      <!-- Same read-then-编辑 pattern 今日计划's own watchlist cards already
+           use (daily_plan.html's .watchlist-conditions / .watchlist-inline-
+           editor) -- default is a plain read view for a quick glance while
+           watching the chart, not an already-open form. -->
+      <div class="quote-plan-detail-view" data-quote-plan-detail-view>
+        <div class="quote-modal-row quote-plan-detail-summary">
+          <span><small>所属题材</small><b data-quote-plan-detail-theme></b></span>
+          <span><small>计划动作</small><b data-quote-plan-detail-action></b></span>
+        </div>
+        <p><small>关注理由</small><span data-quote-plan-detail-rationale></span></p>
+        <p><small>触发条件</small><span data-quote-plan-detail-trigger></span></p>
+        <p><small>失效条件</small><span data-quote-plan-detail-invalidation></span></p>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-plan-detail-modal-close>关闭</button>
+          <button type="button" class="primary-button" data-quote-plan-detail-edit-toggle>编辑</button>
+        </div>
+      </div>
+      <form class="quote-plan-detail-form" data-quote-plan-detail-form hidden>
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <div class="quote-modal-row">
+          <label><span>所属题材</span><input name="theme" maxlength="60" placeholder="可选"></label>
+          <label><span>计划动作</span><select name="planned_action">
+            <option>观察</option><option>低吸等待</option><option>突破确认</option>
+            <option>回踩确认</option><option>持有观察</option><option>减仓处理</option><option>回避</option>
+          </select></label>
+        </div>
+        <label><span>关注理由</span><input name="rationale" maxlength="500" placeholder="可选"></label>
+        <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="2" placeholder="满足什么条件才允许执行（可选）"></textarea></label>
+        <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="2" placeholder="出现什么情况就放弃计划（可选）"></textarea></label>
+        <div class="quote-modal-actions">
+          <button type="button" class="secondary-button" data-quote-plan-detail-edit-cancel>取消</button>
+          <button type="submit" class="primary-button">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="quote-modal-backdrop" data-quote-financials-modal hidden>
+    <div class="quote-modal quote-modal-large quote-modal-financials" role="dialog" aria-modal="true" aria-labelledby="quote-financials-modal-title">
+      <header>
+        <h3 id="quote-financials-modal-title">财务指标 <span data-quote-financials-modal-stock></span></h3>
+        <button type="button" class="quote-modal-close" data-quote-financials-modal-close aria-label="关闭">×</button>
+      </header>
+      <div class="quote-financials-modal-content" data-quote-financials-content></div>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', path='/vendor/layui/layui.js') }}" defer></script>
+{% endblock %}

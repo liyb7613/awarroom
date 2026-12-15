@@ -1,0 +1,127 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article class="panel execution-panel daily-plan-panel" id="daily-plan-panel" aria-label="当日交易计划与关注清单">
+  <div class="panel-title daily-plan-title">
+    <div><span class="section-index">01</span><div><h2>当日交易计划</h2><p>{{ daily_plan.trade_date }} · 盘前制定，盘中只执行和记录</p></div></div>
+    <span class="plan-save-state {{ 'saved' if daily_plan.is_published else '' }}">{{ daily_plan.status_label ~ (' ' ~ daily_plan.updated_time if daily_plan.plan_saved else '') if daily_plan.plan_saved else '待制定' }}</span>
+  </div>
+
+  {% if form_error %}<div class="plan-form-error" role="alert"><b>没有保存</b><span>{{ form_error }}</span></div>{% endif %}
+  {% if daily_plan.next_day_reminder %}<div class="reminder-banner"><b>{{ daily_plan.review_date }} 复盘留言</b><span>{{ daily_plan.next_day_reminder }}</span></div>{% endif %}
+
+  <div class="daily-plan-layout">
+    <form class="daily-plan-form" method="post" action="/review-plan/plan"
+          hx-post="/review-plan/plan" hx-target="#daily-plan-panel" hx-swap="outerHTML">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+      <input type="hidden" name="review_date" value="{{ daily_plan.review_date }}">
+      <div class="plan-form-heading"><div><b>{{ daily_plan.trade_date }} 执行预案</b></div><span>不会自动继承其他交易日</span></div>
+      <div class="plan-field-grid">
+        <label><span>市场判断</span><select name="market_view" aria-label="今日市场判断">
+          {% for option in daily_plan.market_views %}<option value="{{ option }}" {% if option == daily_plan.market_view %}selected{% endif %}>{{ option }}</option>{% endfor %}
+        </select></label>
+        <label><span>仓位上限</span><div class="position-input"><input name="position_limit_pct" type="number" min="0" max="100" step="5" value="{{ daily_plan.position_limit_pct }}" aria-label="今日仓位上限"><em>%</em></div></label>
+      </div>
+      <label class="plan-wide-field"><span>关注题材</span><input name="focus_themes" maxlength="220" value="{{ daily_plan.focus_themes }}" placeholder="例如：创新药、PCB、光模块"><small>使用逗号或顿号分隔，最多10个</small></label>
+      <label class="plan-wide-field"><span>核心操作思路</span><textarea name="strategy_note" maxlength="1000" rows="3" placeholder="今天只做什么形态？需要等待什么确认？">{{ daily_plan.strategy_note }}</textarea></label>
+      <label class="plan-wide-field risk-field"><span>禁止事项与风险约束</span><textarea name="risk_note" maxlength="1000" rows="3" placeholder="例如：不追高、不做计划外股票；指数跌破条件后停止开仓">{{ daily_plan.risk_note }}</textarea></label>
+      <div class="plan-form-footer"><span>草稿不会出现在今日总览</span><div class="plan-submit-actions"><button class="secondary-button" type="submit" name="plan_status" value="draft">保存草稿</button><button class="primary-button" type="submit" name="plan_status" value="published">发布执行计划</button></div></div>
+    </form>
+
+    <section class="daily-watchlist">
+      <header class="watchlist-heading">
+        <div><b>计划股票与关注清单</b></div>
+        <span>{{ daily_plan.item_count }}只 · 触发{{ daily_plan.triggered_count }} · 执行{{ daily_plan.executed_count }}</span>
+      </header>
+
+      <details class="watchlist-add" {% if form_error %}open{% endif %}>
+        <summary><span>＋</span>添加计划股票</summary>
+        <form method="post" action="/review-plan/watchlist"
+              hx-post="/review-plan/watchlist" hx-target="#daily-plan-panel" hx-swap="outerHTML">
+          <input type="hidden" name="form_token" value="{{ form_token }}">
+          <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+          <div class="watch-add-grid">
+            <label class="stock-picker" data-stock-picker data-required>
+              <span>股票</span>
+              <input type="text" data-stock-picker-input placeholder="代码 / 名称 / 拼音缩写" autocomplete="off">
+              <div class="stock-picker-results" data-stock-picker-results hidden></div>
+              <input type="hidden" name="name" data-stock-picker-name>
+              <input type="hidden" name="ticker" data-stock-picker-ticker>
+              <input type="hidden" name="thscode" data-stock-picker-thscode>
+            </label>
+            <label><span>所属题材</span><input name="theme" maxlength="60" placeholder="例如：固态电池"></label>
+            <label><span>计划动作</span><select name="planned_action">
+              {% for option in daily_plan.plan_actions %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
+            </select></label>
+          </div>
+          <label><span>关注理由</span><input name="rationale" maxlength="500" placeholder="为什么进入今天的计划清单"></label>
+          <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="2" placeholder="满足什么条件才允许执行"></textarea></label>
+          <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="2" placeholder="出现什么情况就放弃计划"></textarea></label>
+          <div class="watch-add-footer"><button class="primary-button" type="submit">加入关注清单</button></div>
+        </form>
+      </details>
+
+      <div class="watchlist-items" aria-live="polite">
+        {% for item in daily_plan["items"] %}
+          <article class="watchlist-item status-{{ item.status }}">
+            <header>{% if item.ticker %}<a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '每日计划') }}" title="在专业看盘中查看 {{ item.name }} 的 K 线"><b>{{ item.name }}</b><small>{{ item.ticker }}{% if item.theme %} · {{ item.theme }}{% endif %}</small></a>{% else %}<div><b>{{ item.name }}</b><small>{{ item.thscode or '未填写代码' }}{% if item.theme %} · {{ item.theme }}{% endif %}</small></div>{% endif %}<span>{{ item.planned_action }}</span></header>
+            <div class="watchlist-conditions" data-watchlist-view>
+              <p><small>关注理由</small><span>{{ item.rationale or '尚未填写' }}</span></p>
+              <p><small>触发条件</small><span>{{ item.trigger_condition or '尚未填写' }}</span></p>
+              <p><small>失效条件</small><span>{{ item.invalidation_condition or '尚未填写' }}</span></p>
+            </div>
+            <form class="watchlist-inline-editor" data-watchlist-editor hidden
+                  method="post" action="/review-plan/watchlist/{{ item.item_id }}/edit"
+                  hx-post="/review-plan/watchlist/{{ item.item_id }}/edit" hx-target="#daily-plan-panel" hx-swap="outerHTML">
+              <input type="hidden" name="form_token" value="{{ form_token }}">
+              <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+              <div class="watch-edit-grid">
+                <label><span>所属题材</span><input name="theme" maxlength="60" value="{{ item.theme or '' }}"></label>
+                <label><span>计划动作</span><select name="planned_action">
+                  {% for option in daily_plan.plan_actions %}<option value="{{ option }}" {% if option == item.planned_action %}selected{% endif %}>{{ option }}</option>{% endfor %}
+                </select></label>
+              </div>
+              <label><span>关注理由</span><input name="rationale" maxlength="500" value="{{ item.rationale or '' }}"></label>
+              <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="2">{{ item.trigger_condition or '' }}</textarea></label>
+              <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="2">{{ item.invalidation_condition or '' }}</textarea></label>
+              <div class="watch-edit-actions">
+                <button class="secondary-button" type="button" data-watchlist-edit-cancel>取消</button>
+                <button class="primary-button" type="submit">保存修改</button>
+              </div>
+            </form>
+            <div class="watchlist-card-footer">
+            <form class="watch-status-form" method="post" action="/review-plan/watchlist/{{ item.item_id }}/status"
+                  hx-post="/review-plan/watchlist/{{ item.item_id }}/status" hx-target="#daily-plan-panel" hx-swap="outerHTML">
+              <input type="hidden" name="form_token" value="{{ form_token }}">
+              <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+              <label><span>执行状态</span><select name="status" onchange="this.form.requestSubmit()" aria-label="{{ item.name }}执行状态">
+                {% for value, label in daily_plan.watch_statuses %}<option value="{{ value }}" {% if value == item.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select></label>
+            </form>
+            <div class="watchlist-card-actions">
+              <button class="watchlist-edit-toggle" type="button" data-watchlist-edit-toggle aria-expanded="false"><span class="watchlist-action-icon">✎</span><span data-watchlist-edit-label>编辑</span></button>
+              {% if item.ticker %}
+                {% if item.is_long_term_tracked %}<a class="watchlist-research-link active" href="/stocks/{{ item.ticker }}">长期跟踪 <span>→</span></a>
+                {% else %}<form class="watchlist-promote-form" method="post" action="/review-plan/watchlist/{{ item.item_id }}/promote"
+                      hx-post="/review-plan/watchlist/{{ item.item_id }}/promote" hx-target="#daily-plan-panel" hx-swap="outerHTML">
+                  <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+                  <input type="hidden" name="start_reason" value="由 {{ daily_plan.trade_date }} 交易计划主动升级为长期跟踪">
+                  <button type="submit"><span>＋</span>长期跟踪</button>
+                </form>{% endif %}
+              {% else %}<span class="watchlist-action-placeholder">未填写代码</span>{% endif %}
+              <form class="watchlist-delete-form" method="post" action="/review-plan/watchlist/{{ item.item_id }}/delete"
+                    hx-post="/review-plan/watchlist/{{ item.item_id }}/delete" hx-target="#daily-plan-panel" hx-swap="outerHTML"
+                    hx-confirm="确定从当日关注清单中删除 {{ item.name }} 吗？已有盘中记录的标的不会被删除。">
+                <input type="hidden" name="form_token" value="{{ form_token }}">
+                <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+                <button type="submit"><span>×</span>删除</button>
+              </form>
+            </div>
+            </div>
+          </article>
+        {% else %}
+          <div class="watchlist-empty"><span>W</span><div><b>还没有计划股票</b><small>先明确触发条件和失效条件，再把股票加入清单。</small></div></div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</article>

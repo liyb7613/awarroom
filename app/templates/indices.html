@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}指数行情 · A 股复盘控制台{% endblock %}
+
+{% block page %}
+  <header class="topbar mainlines-topbar">
+    <div class="console-title">
+      <span class="console-mark">I</span>
+      <div>
+        <h1>指数行情</h1>
+        <p class="console-subtitle">主要大盘/风格指数实时快照与历史走势</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <!-- indices.js moves the async partial's own [data-index-quotes-header]
+           (DATA SOURCE / 更新时间 / 刷新) into this slot on every load --
+           done in JS, not rendered here directly, since that content's own
+           "更新 HH:MM" text has to keep reflecting whatever the async region
+           most recently fetched (including after clicking 刷新 itself), and
+           this slot lives in the page shell outside that region's swap. -->
+      <div data-index-freshness-slot></div>
+      <div class="market-clock">
+        <b id="clock-date" class="market-clock-date"></b>
+        <span id="clock">--:--:--</span>
+        <small>北京时间</small>
+      </div>
+    </div>
+  </header>
+
+  <section class="today-body mainlines-body">
+    <div id="indices-content" class="async-data-region mainlines-data-region"
+         data-async-src="/market-indices/content" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status">
+        <span class="loader-spinner" aria-hidden="true"></span>
+        <b>正在读取指数行情</b>
+        <small>页面已切换完成，数据载入后会自动显示</small>
+      </div>
+    </div>
+  </section>
+{% endblock %}

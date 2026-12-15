@@ -1,0 +1,167 @@
+{% macro pct(value, colored=true, signed=true) -%}
+  {%- if value is none -%}<span class="bt-na">—</span>
+  {%- else -%}<span class="{% if colored %}{% if value > 0 %}up{% elif value < 0 %}down{% endif %}{% endif %}">{% if signed and value > 0 %}+{% endif %}{{ '%.2f'|format(value) }}%</span>
+  {%- endif -%}
+{%- endmacro %}
+{% macro rate(value) -%}
+  {%- if value is none -%}<span class="bt-na">—</span>{%- else -%}{{ '%.1f'|format(value) }}%{%- endif -%}
+{%- endmacro %}
+
+{% if error %}
+  <section class="panel module-empty async-load-error">
+    <b>回测统计失败</b>
+    <span>{{ error }}</span>
+    <button type="button" data-async-retry>重新加载</button>
+  </section>
+{% elif not report.available %}
+  <section class="panel module-empty">
+    <b>还没有回测数据</b>
+    <span>需要先在服务器上补算过去的选股信号（scripts/backfill_backtest_signals.py），之后每天收盘会自动追加。</span>
+  </section>
+{% else %}
+  {% set q = 'all_days=' ~ ('true' if report.all_days else 'false') %}
+  {% set base = '/strategy-backtest' %}
+  <nav class="panel bt-controls" aria-label="回测条件">
+    <div class="bt-control">
+      <small>统计区间</small>
+      <div class="financials-metric-tabs">
+        {% for key, label in report.periods.items() %}
+          {% set qs = 'period=' ~ key ~ '&horizon=' ~ horizon ~ '&' ~ q %}
+          <a class="bt-tab {% if key == report.period %}active{% endif %}" href="{{ base }}?{{ qs }}" data-async-nav data-async-url="{{ base }}/content?{{ qs }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="bt-control">
+      <small>持有天数</small>
+      <div class="financials-metric-tabs">
+        {% for h in report.horizons %}
+          {% set qs = 'period=' ~ report.period ~ '&horizon=' ~ h ~ '&' ~ q %}
+          <a class="bt-tab {% if h == horizon %}active{% endif %}" href="{{ base }}?{{ qs }}" data-async-nav data-async-url="{{ base }}/content?{{ qs }}">{{ h }} 天</a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="bt-control">
+      <small>同一只股票连续几天入选</small>
+      <div class="financials-metric-tabs">
+        {% for flag, label in [(false, '只算第一天'), (true, '每天都算')] %}
+          {% set qs = 'period=' ~ report.period ~ '&horizon=' ~ horizon ~ '&all_days=' ~ ('true' if flag else 'false') %}
+          <a class="bt-tab {% if flag == report.all_days %}active{% endif %}" href="{{ base }}?{{ qs }}" data-async-nav data-async-url="{{ base }}/content?{{ qs }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="bt-range">{{ report.start }} ～ {{ report.last_date }} 的信号 · 收盘后选出，第二天开盘买入，拿 {{ horizon }} 天后按收盘卖出 · 每次扣 {{ '%.1f'|format(report.cost_pct) }}% 交易成本</p>
+  </nav>
+
+  <article class="panel bt-panel">
+    <div class="panel-title">
+      <div><span class="section-index">01</span><div><h2>各策略总览</h2><p>"跑赢大盘" = 这只股票的收益 − 同一天全市场股票按同样方式买卖的平均收益，看这一列最准</p></div></div>
+    </div>
+    <div class="table-scroll" tabindex="0">
+      <table class="bt-table">
+        <thead>
+          <tr>
+            <th rowspan="2">策略</th>
+            <th rowspan="2" class="num" title="区间内这个策略算过的交易日数">天数</th>
+            <th rowspan="2" class="num">信号</th>
+            <th rowspan="2" class="num" title="第二天一字涨停、买不进的信号，不计入收益">买不进</th>
+            <th colspan="4" class="bt-group">拿 {{ horizon }} 天</th>
+            <th colspan="{{ report.horizons|length }}" class="bt-group">跑赢大盘（按持有天数）</th>
+          </tr>
+          <tr>
+            <th class="num">平均收益</th>
+            <th class="num">中位数</th>
+            <th class="num">上涨占比</th>
+            <th class="num bt-key">跑赢大盘</th>
+            {% for h in report.horizons %}<th class="num {% if h == horizon %}bt-current{% endif %}">{{ h }}天</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in report.strategies %}
+            {% set m = item.summary.get(horizon) %}
+            <tr class="{% if item.key.startswith('chip_breakout') %}bt-chip-row{% endif %}">
+              <td class="bt-name">
+                <a href="#bt-{{ item.key|replace('@', '-') }}">{{ item.label }}</a>
+                {% if item.key == report.live_chip_variant %}<span class="bt-tag">当前设置</span>{% endif %}
+              </td>
+              <td class="num">{{ item.scanned_days }}</td>
+              <td class="num">{{ item.signals }}</td>
+              <td class="num"{% if item.signals %} title="占信号的 {{ '%.1f'|format(item.locked / item.signals * 100) }}%"{% endif %}>{{ item.locked }}</td>
+              <td class="num">{{ pct(m.avg_ret if m else none) }}</td>
+              <td class="num">{{ pct(m.median_ret if m else none) }}</td>
+              <td class="num">{{ rate(m.win_rate if m else none) }}</td>
+              <td class="num bt-key">{{ pct(m.excess if m else none) }}</td>
+              {% for h in report.horizons %}
+                {% set mh = item.summary.get(h) %}
+                <td class="num {% if h == horizon %}bt-current{% endif %}">{{ pct(mh.excess if mh else none) }}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="bt-footnote">筹码突破的三行是同一个策略换不同的集中度阈值：阈值越松选出来的越多，看哪一档"跑赢大盘"最好。"当前设置"是侧栏现在用的 15%。</p>
+    {% set bo = report.strategies|selectattr('key', 'equalto', 'vcp_breakout')|first %}
+    {% if bo %}<p class="bt-footnote">VCP（突破才买）：选出后 {{ report.vcp_breakout_window }} 个交易日内，最高价第一次超过临界点那天买入（开盘就已高于临界点则按开盘价），拿 N 天 = 持有到买入那天起第 N 天收盘；{{ report.vcp_breakout_window }} 天内没突破的 {{ bo.untriggered }} 个信号不算收益，但计入"信号"数。</p>{% endif %}
+  </article>
+
+  <article class="panel bt-panel">
+    <div class="panel-title">
+      <div><span class="section-index">02</span><div><h2>逐个策略看</h2><p>按月拆开看是不是一直有效；按评分分 5 组看排在前面的是不是更好（当天至少 5 只才分组，1 组评分最高）</p></div></div>
+    </div>
+    <div class="bt-details">
+      {% for item in report.strategies %}
+        {% set m = item.summary.get(horizon) %}
+        <details class="bt-detail" id="bt-{{ item.key|replace('@', '-') }}">
+          <summary>
+            <b>{{ item.label }}</b>
+            <span>{{ item.signals }} 个信号</span>
+            <span>拿 {{ horizon }} 天跑赢大盘 {{ pct(m.excess if m else none) }}</span>
+          </summary>
+          <div class="bt-detail-grid">
+            <div>
+              <h3>按月（拿 {{ horizon }} 天）</h3>
+              <table class="bt-table bt-mini">
+                <thead><tr><th>月份</th><th class="num">信号</th><th class="num">平均收益</th><th class="num">上涨占比</th><th class="num">跑赢大盘</th></tr></thead>
+                <tbody>
+                  {% for month, by_h in item.months.items() %}
+                    {% set mm = by_h.get(horizon) %}
+                    {% if mm and mm.n %}
+                      <tr><td>{{ month }}</td><td class="num">{{ mm.n }}</td><td class="num">{{ pct(mm.avg_ret) }}</td><td class="num">{{ rate(mm.win_rate) }}</td><td class="num">{{ pct(mm.excess) }}</td></tr>
+                    {% endif %}
+                  {% else %}
+                    <tr><td colspan="5" class="table-empty">没有信号</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <h3>按评分分组（拿 {{ horizon }} 天）</h3>
+              <table class="bt-table bt-mini">
+                <thead><tr><th>评分</th><th class="num">信号</th><th class="num">平均收益</th><th class="num">上涨占比</th><th class="num">跑赢大盘</th></tr></thead>
+                <tbody>
+                  {% for quintile, by_h in item.quintiles.items() %}
+                    {% set mq = by_h.get(horizon) %}
+                    {% if mq and mq.n %}
+                      <tr><td>{% if quintile == 1 %}1（最高）{% elif quintile == 5 %}5（最低）{% else %}{{ quintile }}{% endif %}</td><td class="num">{{ mq.n }}</td><td class="num">{{ pct(mq.avg_ret) }}</td><td class="num">{{ rate(mq.win_rate) }}</td><td class="num">{{ pct(mq.excess) }}</td></tr>
+                    {% endif %}
+                  {% else %}
+                    <tr><td colspan="5" class="table-empty">每天选出的不到 5 只，没法分组</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      {% endfor %}
+    </div>
+  </article>
+
+  <section class="panel bt-caveats">
+    <b>需要知道的局限</b>
+    <ul>
+      <li>过去的信号是用现在的程序补算的：ST 标记只有今天的，早已摘帽或后来才变 ST 的股票会被判错（影响很小）。</li>
+      <li>筹码突破的流通股本用今天的估算值，中间增发过的股票早期换手率会算偏；还没查到净资产的股票被跳过。</li>
+      <li>每天的信号只看收盘后能知道的数据，不偷看未来；但这只是过去的统计规律，不代表以后一定这样。</li>
+    </ul>
+  </section>
+{% endif %}

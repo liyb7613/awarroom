@@ -1,0 +1,23 @@
+<div class="quote-watchlist-collection" data-quote-collection="similar"
+     data-similar-ticker="{{ ref_ticker }}" data-similar-start="{{ start_date }}" data-similar-end="{{ end_date }}">
+  <div class="quote-subfilter-bar" data-similar-scope-bar>
+    <button type="button" class="quote-subfilter-tag {{ 'active' if scope == 'all' else '' }}" data-similar-scope="all"{% if is_us %} title="股价 ≥ $5 · 20 日平均成交额 ≥ $1000 万，不含基金/权证/优先股"{% endif %}>全市场</button>
+    {% if not is_us %}<button type="button" class="quote-subfilter-tag {{ 'active' if scope == 'tracking' else '' }}" data-similar-scope="tracking">跟踪池</button>{% endif %}
+    <button type="button" class="quote-subfilter-tag {{ 'active' if scope == 'favorites' else '' }}" data-similar-scope="favorites">{{ "美股自选" if is_us else "自选" }}</button>
+  </div>
+  {% if results %}
+  <p class="quote-watchlist-subtitle">参考 {{ start_date }} ~ {{ end_date }}（{{ ref_len }}天）</p>
+  <ul class="quote-watchlist-list">
+    {% for item in results %}
+    <li>
+      <a href="/quote/{{ item.ticker }}" data-quote-switch data-ticker="{{ item.ticker }}"
+         title="匹配区间 {{ item.matched_start }} ~ {{ item.matched_end }}">
+        <i class="quote-color-ribbon" data-color="{{ item.color or '' }}" style="{% if item.color %}background:{{ item.color }}{% endif %}" aria-hidden="true"></i>
+        <span class="quote-watchlist-name"><b>{{ item.stock_name }}</b><small>{{ item.ticker }}<em>{{ item.similarity_pct }}%像</em></small></span>
+        {% if item.close is not none %}<span class="quote-watchlist-price {{ 'up' if item.change_pct and item.change_pct > 0 else 'down' if item.change_pct and item.change_pct < 0 else '' }}"><b>{{ '%.2f'|format(item.close) }}</b><small>{{ '+' if item.change_pct and item.change_pct > 0 else '' }}{{ '%.2f'|format(item.change_pct or 0) }}%</small></span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="quote-watchlist-empty">{{ error_message or "没有找到相似走势" }}</p>{% endif %}
+</div>

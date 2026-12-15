@@ -1,0 +1,2 @@
+{% include "partials/_stock_review_card.html" %}
+<div class="trade-review-progress {{ 'complete' if trade_review.all_completed else '' }}" id="trade-review-progress" hx-swap-oob="true"><b>{{ trade_review.completed_count }}/{{ trade_review.stock_count }}</b><span>个股已复盘</span></div>

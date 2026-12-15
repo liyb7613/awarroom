@@ -1,0 +1,102 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<section class="panel strategy-candidate-panel{% if strategy_workspace.archived %} is-archived{% endif %}" id="strategy-candidate-panel" aria-label="二板进三板策略候选">
+  <div class="panel-title strategy-candidate-title">
+    <div><span class="section-index">S2</span><div><h2>{{ '二进三策略归档' if strategy_workspace.archived else '二进三策略候选' }}</h2><p>{% if strategy_workspace.source_date %}{{ strategy_workspace.source_date }} 二连板 → {{ strategy_workspace.target_date }} {{ '筛选记录' if strategy_workspace.archived else '人工筛选' }}{% else %}等待前一交易日二连板数据{% endif %}</p></div></div>
+    <span class="strategy-source">{{ '当日策略已结束 · 只读' if strategy_workspace.archived else '同花顺涨停池 · 收盘截面' }}</span>
+  </div>
+
+  {% if candidate_error %}<div class="feedback-message error" role="alert">{{ candidate_error }}</div>{% endif %}
+  {% if candidate_message %}<div class="feedback-message success" role="status">{{ candidate_message }}</div>{% endif %}
+
+  {% if strategy_workspace["items"] %}
+    {% if strategy_workspace.archived %}
+    <details class="strategy-archive-details">
+      <summary>
+        <div class="strategy-archive-heading"><span>已归档</span><div><b>{{ strategy_workspace.target_date }} 二进三筛选已归档</b><small>候选工作台已经结束，展开可查看当时的只读筛选记录。</small></div></div>
+        <div class="strategy-archive-metrics">
+          <span><small>候选</small><b>{{ strategy_workspace.count }}</b></span>
+          <span><small>重点</small><b>{{ strategy_workspace.focus_count }}</b></span>
+          <span><small>入计划</small><b>{{ strategy_workspace.planned_count }}</b></span>
+          <span><small>排除</small><b>{{ strategy_workspace.excluded_count }}</b></span>
+        </div>
+        <em><span class="when-closed">查看候选档案</span><span class="when-open">收起候选档案</span><i>⌄</i></em>
+      </summary>
+      <div class="strategy-archive-content">
+    {% else %}
+    <div class="strategy-candidate-summary" aria-label="二进三候选摘要">
+      <div><small>全部候选</small><b>{{ strategy_workspace.count }}</b><span>前日二连板</span></div>
+      <div><small>重点观察</small><b>{{ strategy_workspace.focus_count }}</b><span>人工筛选</span></div>
+      <div><small>条件观察</small><b>{{ strategy_workspace.conditional_count }}</b><span>等待条件</span></div>
+      <div><small>已入计划</small><b>{{ strategy_workspace.planned_count }}</b><span>{{ strategy_workspace.target_date }}</span></div>
+      <div><small>长期跟踪</small><b>{{ strategy_workspace.promoted_count }}</b><span>主动升级</span></div>
+    </div>
+    {% endif %}
+
+    <div class="strategy-candidate-list {{ 'density-many' if strategy_workspace.count >= 8 else 'density-few' if strategy_workspace.count <= 2 else 'density-normal' }}">
+      {% for item in strategy_workspace["items"] %}
+      <article class="strategy-candidate-card status-{{ item.review_status }}">
+        <header>
+          <div class="strategy-stock-identity"><span>2板</span><a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '交易日档案') }}" title="在专业看盘中查看 {{ item.name }} 的 K 线"><b>{{ item.name }}</b><small>{{ item.ticker }}{% if item.is_st %} · ST{% endif %}{% if item.is_new %} · 新股{% endif %}</small></a></div>
+          <div class="strategy-card-state"><em>{{ item.review_status_label }}</em>{% if item.is_planned %}<i>已入计划</i>{% endif %}{% if item.is_promoted %}<i class="promoted">长期跟踪</i>{% endif %}</div>
+        </header>
+        <div class="strategy-market-facts">
+          <p><small>封板时间</small><b>{{ item.limit_up_time or '—' }}</b></p>
+          <p><small>当前封单</small><b>{{ item.seal_money_text }}</b></p>
+          <p><small>最大封单</small><b>{{ item.max_seal_money_text }}</b></p>
+        </div>
+        <p class="strategy-limit-reason"><small>涨停原因</small><span>{{ item.limit_up_reason or '同花顺未提供原因' }}</span></p>
+
+        {% if strategy_workspace.editable %}
+        <details class="strategy-review-tool">
+          <summary><span>筛选判断</span><small>{{ item.review_note or '尚未填写判断依据' }}</small><i>⌄</i></summary>
+          <form class="strategy-review-form" method="post" action="/review-plan/strategy-candidates/{{ item.candidate_id }}/review"
+                hx-post="/review-plan/strategy-candidates/{{ item.candidate_id }}/review" hx-target="#strategy-candidate-panel" hx-swap="outerHTML">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+            <input type="hidden" name="target_date" value="{{ strategy_workspace.target_date }}">
+            <label><span>筛选结论</span><select name="review_status">
+              {% for value,label in strategy_workspace.review_statuses %}<option value="{{ value }}" {% if value == item.review_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+            <label><span>判断依据／排除原因</span><input name="review_note" maxlength="800" value="{{ item.review_note or '' }}" placeholder="板块地位、竞价预期、风险或排除原因"></label>
+            <button class="secondary-button" type="submit">保存判断</button>
+          </form>
+        </details>
+
+        <div class="strategy-candidate-actions">
+          {% if item.is_planned %}<span class="strategy-action-done">✓ 已进入 {{ strategy_workspace.target_date }} 计划</span>
+          {% else %}
+          <details class="strategy-plan-promote">
+            <summary>筛入次日计划 <span>→</span></summary>
+            <form method="post" action="/review-plan/strategy-candidates/{{ item.candidate_id }}/plan"
+                  hx-post="/review-plan/strategy-candidates/{{ item.candidate_id }}/plan" hx-target="#strategy-candidate-panel" hx-swap="outerHTML">
+              <input type="hidden" name="form_token" value="{{ form_token }}">
+              <input type="hidden" name="target_date" value="{{ strategy_workspace.target_date }}">
+              <div><label><span>所属题材</span><input name="theme" maxlength="60" placeholder="可补充主线题材"></label><label><span>计划动作</span><select name="planned_action"><option selected>突破确认</option><option>观察</option><option>低吸等待</option><option>回踩确认</option><option>回避</option></select></label></div>
+              <label><span>关注理由</span><input name="rationale" maxlength="500" value="二进三候选：{{ item.limit_up_reason or '前一交易日二连板' }}"></label>
+              <label><span>触发条件</span><textarea name="trigger_condition" maxlength="500" rows="2" required placeholder="什么竞价、开盘或承接条件满足后才允许执行"></textarea></label>
+              <label><span>失效条件</span><textarea name="invalidation_condition" maxlength="500" rows="2" required placeholder="出现什么情况立即放弃"></textarea></label>
+              <button class="primary-button" type="submit">确认加入计划</button>
+            </form>
+          </details>
+          {% endif %}
+
+          {% if item.is_promoted %}<span class="strategy-action-done promoted">✓ 已进入长期跟踪</span>
+          {% else %}
+          <form class="strategy-longterm-form" method="post" action="/review-plan/strategy-candidates/{{ item.candidate_id }}/promote"
+                hx-post="/review-plan/strategy-candidates/{{ item.candidate_id }}/promote" hx-target="#strategy-candidate-panel" hx-swap="outerHTML">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+            <input type="hidden" name="target_date" value="{{ strategy_workspace.target_date }}">
+            <input type="hidden" name="start_reason" value="二进三复盘后决定持续跟踪：{{ item.review_note or item.limit_up_reason or '持续观察' }}">
+            <button type="submit">加入长期跟踪</button>
+          </form>
+          {% endif %}
+        </div>
+        {% elif item.review_note %}<p class="strategy-archive-note"><small>当时判断</small><span>{{ item.review_note }}</span></p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    <details class="method-fold"><summary>口径说明</summary><p class="strategy-method">口径：候选仅包含来源交易日收盘涨停池中连续涨停天数为 2 的股票；这是策略备选集，不代表推荐。只有人工“筛入次日计划”或“加入长期跟踪”后才进入对应层级。</p></details>
+    {% if strategy_workspace.archived %}</div></details>{% endif %}
+  {% else %}
+    <div class="strategy-candidate-empty{% if strategy_workspace.archived %} archived{% endif %}"><span>2→3</span><div><b>{{ '当日没有二进三候选记录' if strategy_workspace.archived else '当前没有可筛选候选' }}</b><small>{{ strategy_workspace.empty_message }}</small></div></div>
+  {% endif %}
+</section>

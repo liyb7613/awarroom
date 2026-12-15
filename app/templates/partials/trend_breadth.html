@@ -1,0 +1,78 @@
+{% import "partials/_quote_link.html" as ql with context %}
+{% set trend = view.trend_breadth %}
+<section class="panel trend-breadth-panel" aria-label="市场趋势广度">
+  <div class="panel-title trend-breadth-title">
+    <div><span class="section-index">01</span><div><h2>市场趋势广度</h2><p>创新高/新低 · 均线扩散 · 成交额环境</p></div></div>
+    {% if trend.available %}<span class="trend-state {{ trend.state_tone }}">{{ trend.state_label }}</span>{% endif %}
+  </div>
+  {% if trend.available %}
+    <div class="trend-breadth-layout">
+      <div class="trend-window-block">
+        <header><div><b>收盘突破强度</b></div><span>{{ trend.date }} · 有成交 {{ trend.traded_count }} 家</span></header>
+        <div class="trend-window-grid">
+          {% for item in trend.windows %}
+            <article class="trend-window-card">
+              <div class="trend-window-label"><span>{{ item.days }}日</span><small>{{ item.label }}窗口 · 样本 {{ item.eligible }}</small></div>
+              <div class="trend-window-values">
+                <span class="trend-high"><small>新高</small><b>{{ item.high }}</b>{% if item.high_delta is not none %}<em>{{ '%+d'|format(item.high_delta) }}</em>{% endif %}</span>
+                <span class="trend-net"><small>净新高</small><b>{{ '%+d'|format(item.net) }}</b></span>
+                <span class="trend-low"><small>新低</small><b>{{ item.low }}</b>{% if item.low_delta is not none %}<em>{{ '%+d'|format(item.low_delta) }}</em>{% endif %}</span>
+              </div>
+              <div class="trend-balance" aria-label="{{ item.days }}日新高 {{ item.high }} 家，新低 {{ item.low }} 家"><i style="width:{{ item.high_share }}%"></i><b></b></div>
+            </article>
+          {% endfor %}
+        </div>
+      </div>
+
+      <aside class="trend-context-block">
+        <div class="trend-ma-group">
+          <header><div><b>均线上方比例</b></div><span>有足够历史样本</span></header>
+          {% for item in trend.ma_rows %}
+            <div class="trend-ma-row">
+              <span>MA{{ item.days }}</span>
+              <i><b style="width:{{ item.percent }}%"></b></i>
+              <strong>{{ item.percent }}%</strong>
+              <small>{{ item.above }} / {{ item.eligible }}</small>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="trend-turnover">
+          <div><small>两市成交</small><strong>{{ trend.turnover_text }}</strong></div>
+          <span>前20日均值 {{ trend.turnover_ma20_text }}</span>
+          <div class="trend-turnover-badges">
+            {% if trend.turnover_ratio is not none %}<b class="{{ 'up' if trend.turnover_ratio >= 100 else 'down' }}">{{ trend.turnover_ratio }}%</b>{% endif %}
+            {% if trend.turnover_change_pct is not none %}<small class="{{ 'up' if trend.turnover_change_pct > 0 else 'down' if trend.turnover_change_pct < 0 else '' }}">较上日{{ '+' if trend.turnover_change_pct > 0 else '' }}{{ trend.turnover_change_pct }}%</small>{% endif %}
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="trend-representatives">
+      <div class="trend-representatives-heading"><span>代表性创新高股票</span><small>优先展示250日、120日突破；按成交额排序 · 仅作结构观察</small></div>
+      <div class="trend-stock-list">
+        {% for stock in trend.representatives[:10] %}
+          {% if stock.ticker %}
+          <a class="trend-stock-card" href="{{ ql.quote_href(stock.ticker, '题材主线', return_to) }}">
+            <div><b>{{ stock.name or stock.ticker }}</b><small>{{ stock.thscode }}</small></div>
+            <span class="{{ 'up' if stock.change_pct is not none and stock.change_pct > 0 else 'down' if stock.change_pct is not none and stock.change_pct < 0 else '' }}">{{ stock.change_text }}</span>
+            <p>{% for badge in stock.badges %}<em>{{ badge }}新高</em>{% endfor %}</p>
+            <small>成交额 {{ stock.amount_text }}</small>
+          </a>
+          {% else %}
+          <article class="trend-stock-card">
+            <div><b>{{ stock.name or stock.ticker }}</b><small>{{ stock.thscode }}</small></div>
+            <span class="{{ 'up' if stock.change_pct is not none and stock.change_pct > 0 else 'down' if stock.change_pct is not none and stock.change_pct < 0 else '' }}">{{ stock.change_text }}</span>
+            <p>{% for badge in stock.badges %}<em>{{ badge }}新高</em>{% endfor %}</p>
+            <small>成交额 {{ stock.amount_text }}</small>
+          </article>
+          {% endif %}
+        {% else %}
+          <div class="trend-stock-empty">该交易日没有符合展示条件的收盘创新高股票</div>
+        {% endfor %}
+      </div>
+    </div>
+    <details class="method-fold"><summary>口径说明</summary><p class="trend-method">口径：前复权收盘价严格突破此前50/120/250个完整交易日窗口，且当日有成交并具备足够历史样本；均线同为前复权收盘价。成交额来自未复权日线，并与此前20个完整交易日均值比较。来源：同花顺本地行情库；结果按交易日持久化，版本 {{ trend.calculation_version }}。仅作市场结构观察，非投资建议。</p></details>
+  {% else %}
+    <div class="module-empty compact"><b>趋势广度暂不可用</b><span>{{ trend.error }}</span></div>
+  {% endif %}
+</section>

@@ -1,0 +1,75 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article id="today-holdings-panel" class="panel today-holdings-panel">
+  <div class="panel-title holdings-panel-title">
+    <div><span class="section-index">04</span><div><h2>当前持仓与处置</h2><p>仅登记同花顺已经成交的卖出</p></div></div>
+    <div class="holdings-title-actions">
+      {% set us_holding_count = (today_holdings.us_positions|length) if today_holdings.us_stock_enabled and today_holdings.us_positions else 0 %}
+      {% if today_holdings.positions or us_holding_count %}<button class="privacy-toggle" type="button" data-privacy-toggle aria-pressed="false"><span aria-hidden="true">◉</span><b data-privacy-label>显示金额</b></button>{% endif %}
+      {% if today_holdings.today_sell_count %}<span class="holdings-sold-badge">今日 {{ today_holdings.today_sell_count }} 笔</span>{% else %}<span class="holdings-count-badge">{{ today_holdings.position_count + us_holding_count }} 只</span>{% endif %}
+    </div>
+  </div>
+  {% if holdings_message %}<div class="feedback-message success">{{ holdings_message }}</div>{% endif %}
+  {% if holdings_error %}<div class="feedback-message error" role="alert">{{ holdings_error }}</div>{% endif %}
+  <div class="today-holdings-scroll">
+  {% if today_holdings.positions %}
+  <div class="today-holdings-list">
+    {% for item in today_holdings.positions %}<article class="today-holding-item">
+        <a class="holding-identity" href="{{ ql.quote_href(item.ticker, '今日持仓') }}" target="_blank"><b>{{ item.stock_name }}</b><small>{{ item.ticker }} · {{ item.market }}</small></a>
+        <span class="holding-stat">
+          <small>现价</small>
+          <b class="{{ 'up' if item.change_pct and item.change_pct > 0 else 'down' if item.change_pct and item.change_pct < 0 else '' }}">{% if item.close is not none %}{{ '%.2f'|format(item.close) }}{% else %}—{% endif %}</b>
+          <small class="holding-stat-sub">成本 {{ item.average_cost|money }}</small>
+        </span>
+        <span class="holding-stat">
+          <small>涨跌幅</small>
+          <b class="{{ 'up' if item.change_pct and item.change_pct > 0 else 'down' if item.change_pct and item.change_pct < 0 else '' }}">{% if item.close is not none %}{{ '+' if item.change_pct and item.change_pct > 0 else '' }}{{ '%.2f'|format(item.change_pct or 0) }}%{% else %}—{% endif %}</b>
+          <small class="holding-stat-sub {{ 'up' if item.cost_return_pct and item.cost_return_pct > 0 else 'down' if item.cost_return_pct and item.cost_return_pct < 0 else '' }}">持仓 {% if item.cost_return_pct is not none %}{{ '+' if item.cost_return_pct > 0 else '' }}{{ '%.2f'|format(item.cost_return_pct) }}%{% else %}—{% endif %}</small>
+        </span>
+        <span class="holding-stat">
+          <small>收益</small>
+          <b data-sensitive-value class="{{ 'up' if item.unrealized_pnl > 0 else 'down' if item.unrealized_pnl < 0 else '' }}">{{ item.unrealized_pnl|money(signed=True) }}</b>
+          <small data-sensitive-value class="holding-stat-sub {{ 'up' if item.realized_pnl > 0 else 'down' if item.realized_pnl < 0 else '' }}">历史 {{ item.realized_pnl|money(signed=True) }}</small>
+        </span>
+        <span class="holding-stat">
+          <small>市值</small>
+          <b data-sensitive-value>{% if item.market_value is not none %}{{ item.market_value|money(0) }}{% else %}—{% endif %}</b>
+          <small class="holding-stat-sub">{{ item.quantity }}股{% if item.available_quantity != item.quantity %} · 可用{{ item.available_quantity }}{% endif %}</small>
+        </span>
+      {% if today_holdings.registration_enabled and item.available_quantity > 0 %}
+        <button class="holding-sell-toggle" type="button" data-holding-sell-toggle aria-expanded="false" aria-controls="holding-sell-form-{{ item.ticker }}">登记卖出</button>
+      {% elif item.available_quantity <= 0 %}<span class="holding-locked">当日不可卖</span>{% endif %}
+      {% for anomaly in item.anomalies %}
+      <details class="holding-anomaly">
+        <summary><span class="holding-anomaly-tag {{ anomaly.direction }}">{% if not today_holdings.anomaly_is_today %}{{ today_holdings.anomaly_date[5:] }} {% endif %}{{ anomaly.tag_name }}</span><span class="holding-anomaly-text">{{ anomaly.content or '暂无原因说明' }}</span></summary>
+        <p>{{ anomaly.content or '暂无原因说明' }}</p>
+        {% if anomaly.keywords %}<p class="holding-anomaly-keywords">关键词：{{ anomaly.keywords|join('、') }}</p>{% endif %}
+      </details>
+      {% endfor %}
+      {% if today_holdings.registration_enabled and item.available_quantity > 0 %}
+      <div id="holding-sell-form-{{ item.ticker }}" class="holding-sell-entry" data-holding-sell-form hidden>
+        <form method="post" action="/today/holdings/sell" hx-post="/today/holdings/sell" hx-target="#today-holdings-panel" hx-swap="outerHTML">
+          <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="trade_date" value="{{ today_holdings.trade_date }}"><input type="hidden" name="ticker" value="{{ item.ticker }}"><input type="hidden" name="stock_name" value="{{ item.stock_name }}">
+          <label><span>成交时间</span><input type="time" name="occurred_time" value="{{ today_holdings.default_time }}" required></label>
+          <label><span>实际卖出数量</span><input type="number" name="quantity" min="1" max="{{ item.available_quantity }}" step="1" required></label>
+          <label><span>实际成交价</span><input type="number" name="price" min="0.001" step="0.001" required></label>
+          <label class="sell-rationale"><span>卖出想法（可稍后补充）</span><textarea name="rationale" maxlength="1000" rows="2" placeholder="为什么在这里卖出？"></textarea></label>
+          <div class="sell-entry-actions"><small>不会向券商发送委托</small><button type="submit">确认登记成交</button></div>
+        </form>
+      </div>
+      {% endif %}
+    </article>{% endfor %}
+  </div>
+  {% elif us_holding_count %}<p class="holdings-empty-inline">A 股无持仓</p>{% else %}<div class="holdings-empty"><b>当前没有持仓</b><span>同花顺成交后的买入可在“持仓与交易”中登记。</span></div>{% endif %}
+  {% if today_holdings.us_stock_enabled and today_holdings.us_positions %}
+  <div class="today-holdings-list">
+    {% for item in today_holdings.us_positions %}<article class="today-holding-item">
+        <span class="holding-identity"><b>{{ item.stock_name }}</b><small>{{ item.ticker }} · US</small></span>
+        <span class="holding-stat"><small>成本</small><b data-sensitive-value>$ {{ item.average_cost|money(4) }}</b><small class="holding-stat-sub">无实时行情</small></span>
+        <span class="holding-stat"><small>持仓</small><b data-sensitive-value>{{ item.quantity }}</b><small class="holding-stat-sub" data-sensitive-value>账面 $ {{ item.cost_amount|money }}</small></span>
+        <span class="holding-stat"><small>已实现盈亏</small><b data-sensitive-value class="{{ 'up' if item.realized_pnl > 0 else 'down' if item.realized_pnl < 0 else '' }}">$ {{ item.realized_pnl|money(signed=True) }}</b><small class="holding-stat-sub">历史累计</small></span>
+    </article>{% endfor %}
+  </div>
+  {% endif %}
+  </div>
+  <a class="holdings-ledger-link" href="/portfolio">查看完整持仓与成交账本 <span>→</span></a>
+</article>

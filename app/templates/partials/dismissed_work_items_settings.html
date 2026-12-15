@@ -1,0 +1,15 @@
+<article id="dismissed-work-items-settings" class="panel">
+  <div class="panel-title">
+    <div><span class="section-index">07</span><div><h2>已忽略的提醒</h2><p>今日总览和交易日档案顶部“未完成事项”里关掉的提醒</p></div></div>
+    <span class="feature-state {{ 'paused' if dismissed_work_items_count else 'ready' }}">{{ dismissed_work_items_count }} 项</span>
+  </div>
+  {% if dismissed_work_items_message %}<div class="feedback-message success">{{ dismissed_work_items_message }}</div>{% endif %}
+  <form class="dismissed-work-items-form" method="post" action="/settings/work-items/restore"
+        hx-post="/settings/work-items/restore" hx-target="#dismissed-work-items-settings" hx-swap="outerHTML">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <p class="settings-inline-note">关掉的提醒不会再出现；以后新出现的提醒照常显示。恢复后，还没补做的复盘和计划会重新出现在提醒里。</p>
+    <div class="holiday-import-footer">
+      <button class="secondary-button" type="submit" {% if not dismissed_work_items_count %}disabled{% endif %}>{{ '全部恢复' if dismissed_work_items_count else '没有要恢复的' }}</button>
+    </div>
+  </form>
+</article>

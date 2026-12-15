@@ -1,0 +1,42 @@
+{% set summary = view.structure_summary %}
+<section class="panel structure-summary-panel" aria-label="市场结构与主线摘要">
+  <div class="panel-title">
+    <div><span class="section-index">01</span><div><h2>市场结构与主线</h2><p>{{ summary.date }} · 今日只保留决策所需结论</p></div></div>
+    <a class="panel-link" href="/market-mainlines?date={{ summary.date }}">查看完整分析 →</a>
+  </div>
+  {% if summary.available %}
+    <div class="structure-summary-grid">
+      <article class="structure-trend-summary">
+        <header><div><b>市场结构</b></div><span class="trend-state {{ summary.trend_tone }}">{{ summary.trend_label }}</span></header>
+        {% if summary.trend_available %}
+          <div class="structure-trend-meta">
+            <span>{% if summary.high_50 is not none and summary.low_50 is not none and summary.high_50 > summary.low_50 %}新高占优{% else %}新低占优{% endif %}</span>
+            <span>{% if summary.ma20_percent is not none and summary.ma20_percent >= 60 %}均线扩散{% elif summary.ma20_percent is not none and summary.ma20_percent >= 50 %}均线偏强{% else %}均线承压{% endif %}</span>
+            <span>{% if summary.turnover_ratio is not none and summary.turnover_ratio >= 110 %}明显放量{% elif summary.turnover_ratio is not none and summary.turnover_ratio >= 95 %}量能平稳{% else %}量能收缩{% endif %}</span>
+          </div>
+          <div class="structure-kpis">
+            <div><small>50日新高</small><b>{{ summary.high_50 if summary.high_50 is not none else '—' }}</b></div>
+            <div><small>50日新低</small><b>{{ summary.low_50 if summary.low_50 is not none else '—' }}</b></div>
+            <div><small>MA20上方</small><b>{{ summary.ma20_percent ~ '%' if summary.ma20_percent is not none else '—' }}</b></div>
+            <div><small>20日量比</small><b>{{ summary.turnover_ratio ~ '%' if summary.turnover_ratio is not none else '—' }}</b></div>
+            <div><small>两市成交总额</small><b>{{ summary.turnover_text if summary.turnover_text else '—' }}</b>{% if summary.turnover_change_pct is not none %}<em class="{{ 'up' if summary.turnover_change_pct > 0 else 'down' if summary.turnover_change_pct < 0 else '' }}">较上日{{ '+' if summary.turnover_change_pct > 0 else '' }}{{ summary.turnover_change_pct }}%</em>{% endif %}</div>
+          </div>
+        {% else %}<div class="structure-summary-empty">趋势广度正在等待本地日线完成计算</div>{% endif %}
+      </article>
+
+      <article class="structure-theme-summary">
+        <header><div><b>题材主线</b></div><span class="theme-strength-state {{ summary.theme_tone }}">{{ summary.theme_label }}</span></header>
+        {% if summary.theme_available %}
+          <div class="structure-theme-meta"><span>领涨 <b>{{ summary.leading_name }}</b></span><span>活跃题材 <b>{{ summary.active_count }}</b></span><span>跨日延续 <b>{{ summary.persistent_count }}</b></span></div>
+          <div class="structure-top-themes">
+            {% for theme in summary.themes %}
+              <a href="/market-emotion?date={{ summary.date }}&theme={{ theme.name }}"><small><em>{{ '%02d'|format(theme.rank) }}</em>{{ theme.name }}</small><b>{{ theme.count }}<span>只涨停</span></b><em class="tile-note">{{ theme.multi_count }}只连板 · 最高{{ theme.max_board }}板</em><i style="width:{{ theme.width }}%"></i></a>
+            {% endfor %}
+          </div>
+        {% else %}<div class="structure-summary-empty">该交易日尚未形成可识别的题材集群</div>{% endif %}
+      </article>
+    </div>
+  {% else %}
+    <div class="module-empty compact"><b>结构与主线摘要暂不可用</b><span>可进入完整页面查看数据状态。</span></div>
+  {% endif %}
+</section>

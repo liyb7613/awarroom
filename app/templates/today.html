@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}今日总览 · A 股复盘控制台{% endblock %}
+
+{% macro discipline_groups(groups) %}
+<div class="discipline-groups" data-count="{{ groups|length }}">
+  {% for group in groups %}
+  <article class="discipline-group">
+    {% if group.name %}<span class="discipline-group-tag">{{ group.name }}</span>{% endif %}
+    <ol>
+      {% for rule in group.rules %}<li><span>{{ '%02d'|format(rule.index) }}</span><p>{{ rule.text|highlight_rule }}</p></li>{% endfor %}
+    </ol>
+  </article>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% block page %}
+  <header class="topbar today-topbar">
+    <div class="console-title">
+      <span class="console-mark">D</span>
+      <div>
+        <h1>今日交易总览</h1>
+        <p class="console-subtitle">市场状态 · 执行计划 · 风险控制 · 复盘记录</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <button class="today-refresh-button" type="button"
+              data-async-refresh data-async-url="/today/market-context/refresh" data-async-target="#today-market-context"
+              title="重新拉取市场情绪与题材结构（绕过缓存）">
+        <span class="refresh-icon">↻</span>刷新
+      </button>
+      <span class="session-badge">{{ today.phase }}</span>
+      <div class="market-clock">
+        <b id="clock-date" class="market-clock-date"></b>
+        <span id="clock">--:--:--</span>
+        <small>北京时间</small>
+      </div>
+    </div>
+  </header>
+
+  <section class="today-body today-overview-body" {% if archive.rollover_pending %}data-today-rollover-at="{{ archive.today }}T{{ archive.rollover_time }}:00+08:00"{% endif %}>
+    {# Once the page header scrolls away, one slim bar keeps the time, the
+       phase and 刷新 in view; during the trading phases it also carries the
+       discipline headline (page-sticky-bar.js). Zero-height sticky anchor,
+       so nothing in the page moves when it appears. #}
+    {% set trading_now = today.phase in ['上午交易', '午间复核', '下午交易'] %}
+    <div class="page-sticky-anchor" data-page-sticky>
+      <div class="page-sticky-bar{% if trading_now %} is-trading{% endif %}" hidden>
+        <span class="page-sticky-clock" data-clock-time>--:--:--</span>
+        <span class="page-sticky-phase">{{ today.phase }}</span>
+        {% if trading_now and discipline.callout_headline %}
+          <i class="page-sticky-sep" aria-hidden="true"></i>
+          <span class="page-sticky-icon" aria-hidden="true">!</span>
+          <b>{{ discipline.callout_headline }}</b>
+          {% if discipline.rules %}<button type="button" class="page-sticky-rules" data-discipline-dialog-open>查看 {{ discipline.rules|length }} 条纪律</button>{% endif %}
+        {% else %}<span class="page-sticky-spacer"></span>{% endif %}
+        <button type="button" class="page-sticky-refresh" data-async-refresh data-async-url="/today/market-context/refresh" data-async-target="#today-market-context" title="重新拉取市场情绪与题材结构（绕过缓存）">↻ 刷新</button>
+      </div>
+    </div>
+    {% if archive.holiday_coverage_stale %}
+    <div class="holiday-coverage-warning">⚠ 节假日名单覆盖范围不够，"下一交易日"判断可能不准确，请前往<a href="/settings#holiday-calendar-settings">系统设置</a>同步节假日名单</div>
+    {% endif %}
+    <div class="day-commandbar">
+      <div class="day-identity">
+        <span class="calendar-tile"><b>{{ archive.archive_date[-2:] }}</b><small>{{ archive.archive_date[5:7] }}月</small></span>
+        <div><b>{{ archive.archive_date }} · {{ archive.selected_weekday }}</b><small>{% if archive.rollover_pending %}夜间复盘窗口 · {{ archive.rollover_time }} 切换至 {{ archive.active_plan_date }}{% else %}{{ today.phase_note }}{% endif %}</small></div>
+      </div>
+      <div class="phase-state">
+        <span class="state-led"></span>
+        <div><small>当前阶段</small><b>{{ today.phase }}</b></div>
+      </div>
+      {# 今日流程, folded into this bar: 盘前 = plan published, 盘中 = something
+         recorded, 盘后 = review done (or skipped). #}
+      {% set flow_steps = [
+        ('盘前', daily_plan.is_published, today.phase in ['盘前准备'], '计划' ~ ('已发布' if daily_plan.is_published else '待发布')),
+        ('盘中', intraday.event_count > 0, today.phase in ['上午交易', '午间复核', '下午交易'], (intraday.event_count ~ ' 条记录') if intraday.event_count else '待记录'),
+        ('盘后', session_review.is_completed or session_review.is_skipped, today.phase in ['盘后复盘', '休市'], session_review.status_label),
+      ] %}
+      <div class="flow-state" id="workflow-progress-state" aria-label="今日流程">
+        <small>今日流程 <b>{{ flow_steps|selectattr(1)|list|length }} / 3</b></small>
+        <ol>
+          {% for label, done, current, note in flow_steps %}<li class="{{ 'done' if done else '' }}{{ ' current' if current else '' }}" title="{{ label }}：{{ note }}"><i></i>{{ label }}</li>{% endfor %}
+        </ol>
+      </div>
+      <div class="setup-state" id="daily-setup-state">
+        <small>当日计划</small>
+        {% if daily_plan.is_published %}<b>{{ daily_plan.market_view }} · 仓位上限 {{ daily_plan.position_limit_pct }}%</b><span>{{ archive.archive_date }} · {{ daily_plan.item_count }}只计划股票</span>
+        {% elif daily_plan.plan_saved %}<b>当日计划仍是草稿</b><span>前往“交易日档案”发布后生效</span>
+        {% else %}<b>当日没有已发布计划</b><span>{{ archive.archive_date }} · 不会自动沿用旧计划</span>{% endif %}
+      </div>
+    </div>
+
+    {% if archive.archive_date != archive.decision_baseline_date %}<div class="decision-date-bridge" aria-label="今日执行日期和决策基线日期"><span><small>今日执行</small><b>{{ archive.archive_date }}</b></span><i>←</i><span><small>决策基线</small><b>{{ archive.decision_baseline_date }}</b></span><em>计划与记录归属今日；市场情绪和题材结构引用最近完成交易日</em></div>{% endif %}
+
+    {# 纪律与提醒: first thing under the date bar, every rule shown. During
+       the trading phases a slim bar pins it to the top of the screen once
+       the board scrolls away (discipline-board.js). #}
+    {% set discipline_count = discipline.rules|length %}
+    <section class="discipline-board" id="discipline-board" aria-label="纪律与提醒">
+      <header class="discipline-board-head">
+        <div class="discipline-board-callout"><b>{{ discipline.callout_headline }}</b>{% if discipline.callout_subtext %}<small>{{ discipline.callout_subtext }}</small>{% endif %}</div>
+        <div class="discipline-board-meta">{% if discipline_count %}<span>纪律 {{ discipline_count }} 条</span>{% endif %}<a href="/settings#discipline-settings">编辑 →</a></div>
+      </header>
+      {% if discipline_count %}{{ discipline_groups(discipline.groups) }}{% endif %}
+    </section>
+    {% if today.phase in ['上午交易', '午间复核', '下午交易'] %}
+    {% if discipline_count %}
+    <dialog class="discipline-dialog" data-discipline-dialog aria-label="纪律与提醒">
+      <header class="discipline-board-head">
+        <div class="discipline-board-callout"><b>{{ discipline.callout_headline }}</b>{% if discipline.callout_subtext %}<small>{{ discipline.callout_subtext }}</small>{% endif %}</div>
+        <button type="button" class="discipline-dialog-close" data-discipline-dialog-close aria-label="关闭">×</button>
+      </header>
+      {{ discipline_groups(discipline.groups) }}
+    </dialog>
+    {% endif %}
+    {% endif %}
+
+    {% include "partials/work_backlog.html" %}
+
+    <div id="today-market-context" class="async-data-region today-market-region"
+         data-async-src="/today/market-context" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status">
+        <span class="loader-spinner" aria-hidden="true"></span>
+        <b>正在读取市场决策数据</b>
+        <small>页面其他内容已经可以使用，数据完成后会自动显示</small>
+      </div>
+    </div>
+
+    <section class="today-workspace-grid{% if not daily_plan.is_published %} plan-empty{% endif %}">
+      {% include "partials/plan_execution.html" %}
+      {% include "partials/today_holdings.html" %}
+    </section>
+
+    <section class="record-review-grid">
+      {% include "partials/intraday_records.html" %}
+
+      <article class="panel review-panel">
+        <div class="panel-title">
+          <div><span class="section-index">06</span><div><h2>盘后复盘</h2><p>收盘后总结当天事实，为下一交易日提供依据</p></div></div>
+          <span class="review-status status-{{ session_review.status }}">{{ session_review.status_label }}</span>
+        </div>
+        <div class="review-fields">
+          <div><b>按计划执行？</b><small>{{ session_review.execution_assessment or '待填写' }}</small></div>
+          <div><b>最重要教训</b><small>{{ session_review.lesson or '待填写' }}</small></div>
+          <div><b>下一交易日提醒</b><small>{{ session_review.next_day_note or '待填写' }}</small></div>
+        </div>
+        <a class="review-panel-action" href="/review-plan?date={{ archive.archive_date }}#session-review-panel">{{ '查看完整复盘' if session_review.is_completed else '去完成盘后复盘' }} <span>→</span></a>
+      </article>
+    </section>
+
+    <footer class="today-footer">
+      <span>市场数据日期与状态见上方卡片 · 盘中数据异步载入</span>
+      <span>计划、盘中记录和复盘共同归属于 {{ archive.archive_date }} 交易日档案</span>
+      <strong>仅供复盘研究 · 非投资建议</strong>
+    </footer>
+  </section>
+{% endblock %}

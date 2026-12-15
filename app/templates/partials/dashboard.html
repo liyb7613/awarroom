@@ -1,0 +1,251 @@
+{% import "partials/_quote_link.html" as ql with context %}
+{% if not view.fatal_error %}{% set emotion_return_to = "/market-emotion" ~ (("?date=" ~ view.selected_date) if view.selected_date else "") %}{% endif %}
+{% if view.fatal_error %}
+  <section class="empty-state">
+    <span class="status-icon">!</span>
+    <h2>暂时无法加载市场数据</h2>
+    <p>{{ view.fatal_error }}</p>
+    <button class="primary-button" type="button" data-async-refresh data-async-url="/dashboard/refresh">重新连接</button>
+  </section>
+{% else %}
+  <nav class="structure-date-nav emotion-date-nav" aria-label="市场情绪交易日导航">
+    {% if view.date_nav.older_date %}<a href="/market-emotion?date={{ view.date_nav.older_date }}" data-async-nav data-async-url="/dashboard?date={{ view.date_nav.older_date }}" aria-label="前一交易日">‹</a>{% else %}<span>‹</span>{% endif %}
+    <div><small>观察日</small><b>{{ view.selected_date }}</b><em class="{{ 'is-live' if view.emotion.is_live else '' }}">{{ view.emotion.selected.status }}</em></div>
+    {% if view.date_nav.newer_date %}<a href="/market-emotion?date={{ view.date_nav.newer_date }}" data-async-nav data-async-url="/dashboard?date={{ view.date_nav.newer_date }}" aria-label="后一交易日">›</a>{% else %}<span>›</span>{% endif %}
+    <form method="get" action="/market-emotion" data-async-form data-async-action="/dashboard">
+      <label for="trade-date"><b>切换交易日</b></label>
+      <select id="trade-date" name="date" data-submit-on-change aria-label="选择市场情绪交易日">
+        {% for date in view.available_dates %}
+          <option value="{{ date }}" {% if date == view.selected_date %}selected{% endif %}>{{ date }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">查看</button>
+    </form>
+    <div class="structure-freshness"><small>数据来源</small><b>{{ view.source }}</b><span>更新 {{ view.updated_at }}</span></div>
+    <button class="refresh-button"
+            type="button"
+            data-async-refresh
+            data-async-url="/dashboard/refresh?date={{ view.selected_date }}">
+      <span class="refresh-icon">↻</span>刷新
+    </button>
+  </nav>
+
+  {% for warning in view.warnings %}
+    <div class="warning-banner">刷新未完成，当前继续展示最近一次有效缓存：{{ warning }}</div>
+  {% endfor %}
+
+  {% if view.session.phase == 'pre_market' and view.selected_date == view.session.today %}
+    <section class="pre-market-panel panel" aria-label="盘前状态说明">
+      <span class="pre-market-icon">◷</span>
+      <div><small>盘前 · {{ view.selected_date }}</small><h2>今天是交易日，但市场尚未开始形成今日情绪</h2><p>集合竞价开始后，刷新即可切换为今日动态快照。今日总览会保留前一交易日的收盘基准，这里不会用零值冒充今日市场数据。</p></div>
+      <span class="pre-market-time">09:15<br><small>开始观察</small></span>
+    </section>
+  {% else %}
+  {% set pool_summary = view.limit_pool_summary.selected %}
+  {% set pool_previous = view.limit_pool_summary.previous %}
+  {% set emotion_previous = view.emotion.previous %}
+  <section class="metrics-grid emotion-hero-grid" aria-label="市场情绪核心指标">
+    <article class="metric-card hero-red">
+      <div class="metric-heading"><span>涨停家数</span></div>
+      <strong>{{ view.metrics.total }}</strong>
+      <small>{% if pool_previous %}前一交易日 {{ pool_previous.limit_up_count }} 家{% else %}当日收盘涨停池{% endif %}</small>
+    </article>
+    <article class="metric-card hero-green">
+      <div class="metric-heading"><span>跌停家数</span></div>
+      <strong>{{ pool_summary.limit_down_count if pool_summary else '—' }}</strong>
+      <small>{% if pool_previous %}前一交易日 {{ pool_previous.limit_down_count }} 家{% else %}当日收盘跌停池{% endif %}</small>
+    </article>
+    <article class="metric-card" title="炸板率优先用同花顺官方口径（1 − 封板率，不含 ST），与下方“涨停情绪脉冲”一致；没有官方统计的日期按炸板 ÷（涨停＋炸板）计算。">
+      <div class="metric-heading"><span>炸板率</span></div>
+      <strong>{{ '%.1f'|format(pool_summary.broken_rate_pct) ~ '%' if pool_summary and pool_summary.broken_rate_pct is not none else '—' }}</strong>
+      <small>{% if pool_previous and pool_previous.broken_rate_pct is not none %}前一交易日 {{ '%.1f'|format(pool_previous.broken_rate_pct) }}%{% else %}炸板 ÷（涨停＋炸板）{% endif %}</small>
+    </article>
+    <article class="metric-card hero-amber">
+      <div class="metric-heading"><span>最高板</span></div>
+      <strong>{{ view.metrics.highest }}<sup>板</sup></strong>
+      <small>{% if emotion_previous.highest is defined and emotion_previous.highest is not none %}前一交易日 {{ emotion_previous.highest }} 板{% else %}情绪空间高度{% endif %}</small>
+    </article>
+  </section>
+
+  <section class="panel emotion-sub-metrics" aria-label="市场情绪参考指标">
+    <div><small>首板</small><b>{{ view.metrics.first }}</b><span>占涨停 {{ (view.metrics.first / view.metrics.total * 100)|round(1) if view.metrics.total else 0 }}%</span></div>
+    <div><small>连板股</small><b>{{ view.metrics.multi }}</b><span>占涨停 {{ (view.metrics.multi / view.metrics.total * 100)|round(1) if view.metrics.total else 0 }}%</span></div>
+    <div><small>炸板家数</small><b>{{ pool_summary.limit_break_count if pool_summary else '—' }}</b><span>{% if pool_previous %}前一交易日 {{ pool_previous.limit_break_count }} 家{% else %}当日炸板池{% endif %}</span></div>
+    <div><small>早盘封板</small><b>{{ view.metrics.early }}</b><span>占涨停 {{ view.metrics.early_rate }}%</span></div>
+    <div><small>封单资金</small><b>{{ view.metrics.total_seal }}</b><span>单股最高 {{ view.metrics.max_seal }}</span></div>
+    <div><small>两市成交额</small><b>{{ view.emotion.selected.turnover_text if view.emotion.selected.turnover_text else '—' }}</b><span>{% if view.emotion.selected.turnover_ratio is defined and view.emotion.selected.turnover_ratio is not none %}量比 {{ view.emotion.selected.turnover_ratio }}%{% else %}20日量比暂不可用{% endif %}{% if view.emotion.selected.turnover_change_pct is defined and view.emotion.selected.turnover_change_pct is not none %}<b class="{{ 'up' if view.emotion.selected.turnover_change_pct > 0 else 'down' if view.emotion.selected.turnover_change_pct < 0 else '' }}">较上日{{ '+' if view.emotion.selected.turnover_change_pct > 0 else '' }}{{ view.emotion.selected.turnover_change_pct }}%</b>{% endif %}</span></div>
+  </section>
+
+  {% set breadth = view.emotion.selected %}
+  {% if breadth.available and breadth.tradable_total %}
+  <section class="panel breadth-panel" aria-label="全市场涨跌宽度">
+    <div class="breadth-heading">
+      <div><span class="section-index">01</span><div><h2>市场宽度</h2><p>{{ breadth.date }} · 可比股票 {{ breadth.tradable_total }} 只 · {{ breadth.quality_label }}</p></div></div>
+      <strong>{{ breadth.money_effect_text }}<small>赚钱效应</small></strong>
+    </div>
+    <div class="breadth-track" role="img" aria-label="上涨 {{ breadth.up_count }} 只，下跌 {{ breadth.down_count }} 只，平盘 {{ breadth.flat_count }} 只">
+      <i class="breadth-up" style="width:{{ (breadth.up_count / breadth.tradable_total * 100)|round(2) }}%"></i>
+      <i class="breadth-flat" style="width:{{ (breadth.flat_count / breadth.tradable_total * 100)|round(2) }}%"></i>
+      <i class="breadth-down" style="width:{{ (breadth.down_count / breadth.tradable_total * 100)|round(2) }}%"></i>
+    </div>
+    <div class="breadth-values">
+      <span class="up"><i></i>上涨 <b>{{ breadth.up_count }}</b><small>{{ (breadth.up_count / breadth.tradable_total * 100)|round(1) }}%</small></span>
+      <span><i></i>平盘 <b>{{ breadth.flat_count }}</b><small>{{ (breadth.flat_count / breadth.tradable_total * 100)|round(1) }}%</small></span>
+      <span class="down"><i></i>下跌 <b>{{ breadth.down_count }}</b><small>{{ (breadth.down_count / breadth.tradable_total * 100)|round(1) }}%</small></span>
+    </div>
+  </section>
+  {% endif %}
+
+
+  <section class="panel pulse-panel" data-pulse-panel>
+    <div class="panel-title pulse-heading">
+      <div><span class="section-index">02</span><div><h2>涨停情绪脉冲</h2><p>最近 {{ view.pulse.window }} 个交易日 · 完整涨停池覆盖 {{ view.pulse.coverage }}/{{ view.pulse.window }}</p></div></div>
+      <div class="pulse-legend" aria-label="图例">
+        <span class="total"></span>涨停 <span class="multi"></span>连板
+        <span class="early"></span>早封率 <span class="retention"></span>封单保持率
+      </div>
+    </div>
+    <div class="pulse-layout">
+      <div class="pulse-visuals">
+        <div class="pulse-chart-wrap">
+          <canvas class="pulse-chart" data-pulse='{{ view.pulse|tojson }}' aria-label="最近三十个交易日涨停、连板、早封率与封单保持率联动图"></canvas>
+          <div class="chart-tooltip" hidden></div>
+        </div>
+        <div class="heatmap-block">
+          <div class="heatmap-title"><b>板位热力</b><span>点击任意日期单元查看右侧梯队；颜色越深代表该板位数量越多</span></div>
+          <div class="heatmap-scroll" tabindex="0">
+            <div class="board-heatmap" style="--pulse-days:{{ view.pulse.days|length }}">
+              <div class="heatmap-corner">板位</div>
+              {% for day in view.pulse.days %}<div class="heatmap-date{{ ' is-last' if loop.last else '' }}" title="{{ day.date }}">{% if loop.index0 % 5 == 0 or loop.last %}<span>{{ day.date_short }}</span>{% endif %}</div>{% endfor %}
+              {% for board_row in view.pulse.board_rows %}
+                <div class="heatmap-row-label">{{ board_row.label }}</div>
+                {% for day in view.pulse.days %}
+                  {% set cell = (day.boards | selectattr('key', 'equalto', board_row.key) | first) %}
+                  <button type="button"
+                          class="heatmap-cell heat-{{ cell.intensity }} {% if cell.count is not none and cell.count >= 100 %}is-wide {% endif %}{% if day.date == view.pulse.selected_date %}active{% endif %}"
+                          data-pulse-date="{{ day.date }}"
+                          aria-label="{{ day.date }} {{ board_row.label }} {{ cell.count if cell.count is not none else '暂无数据' }}"
+                          {% if not day.available %}disabled{% endif %}>{{ cell.count if cell.count is not none else '·' }}</button>
+                {% endfor %}
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% set pulse_day = view.pulse.selected %}
+      <aside class="pulse-detail" aria-live="polite">
+        <header><div><h3 data-pulse-date-label>{{ pulse_day.date if pulse_day else '暂无数据' }}</h3></div><span>完整涨停池</span></header>
+        {% if pulse_day %}
+        <div class="pulse-kpis">
+          <div><small>涨停</small><b data-pulse-kpi="total">{{ pulse_day.total }}</b></div>
+          <div><small>连板</small><b data-pulse-kpi="multi">{{ pulse_day.multi }}</b></div>
+          <div><small>最高板</small><b data-pulse-kpi="max_board">{{ pulse_day.max_board }}</b></div>
+          <div><small data-pulse-broken-label>{{ '触板未封率（估）' if pulse_day.broken_estimated else '炸板率' }}</small><b data-pulse-kpi="broken_rate">{{ pulse_day.broken_rate }}%</b></div>
+          <div><small>早封率</small><b data-pulse-kpi="early_rate">{{ pulse_day.early_rate }}%</b></div>
+          <div><small>封单保持率</small><b data-pulse-kpi="seal_retention">{{ pulse_day.seal_retention }}%</b></div>
+        </div>
+        <div class="pulse-promotion" data-pulse-promotion>
+          <small>连板晋级率</small>
+          <div data-pulse-promotion-items>{% for tier in pulse_day.promotion or [] %}<span><em>{{ tier.label }}</em><b>{{ '%.1f%%'|format(tier.rate) if tier.rate is not none else '—' }}</b></span>{% endfor %}</div>
+        </div>
+        <div class="pulse-ladder" data-pulse-ladder>
+          {% for level in pulse_day.boards %}
+            <div class="pulse-ladder-row">
+              <span>
+                <b>{{ level.label }}</b><small>{{ level.count }} 只</small>
+              </span>
+              <div>
+                {% if level.stocks %}
+                  {% for stock in level.stocks %}<a class="pulse-stock {% if loop.index > 2 %}pulse-stock-extra{% endif %}" {% if loop.index > 2 %}hidden{% endif %} href="{{ ql.quote_href(stock.ticker, '市场情绪', emotion_return_to) }}" title="{{ stock.thscode }} · 封单 {{ stock.seal_money_text }}"><b>{{ stock.name }}</b><small>{{ stock.ticker }}{% if level.key == 'six_plus' %}<em>{{ stock.board }}板</em>{% endif %}</small></a>{% endfor %}
+                {% else %}<span class="pulse-ladder-empty">—</span>{% endif %}
+                {% if level.count > 2 %}<button type="button" class="pulse-stock pulse-expand-card" data-pulse-expand aria-expanded="false" data-more-count="{{ level.count - 2 }}"><b>+{{ level.count - 2 }}</b><small>展开全部</small></button>{% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        {% else %}<div class="mini-empty">该窗口暂无可用涨停池</div>{% endif %}
+      </aside>
+    </div>
+    <details class="method-fold"><summary>口径说明</summary><p class="pulse-method">口径：早封率＝10:00 前封板数 ÷ 涨停数；封单保持率＝当前封单金额合计 ÷ 最大封单金额合计；炸板率＝1 − 同花顺官方封板率，连板晋级率为同花顺官方口径（如一进二＝今日二板数 ÷ 昨日首板数，四进五+ 为五板及以上合并档）。这两项都不含 ST，所以和上面含 ST 的涨停家数可能差几家。超出同花顺统计范围（一年前）的日期，改用按日线 OHLC 估算的触板未封率，并标注"估"。</p></details>
+  </section>
+
+  <section class="lower-grid">
+    <div class="lower-grid-left">
+      <article class="panel theme-panel">
+        <div class="panel-title">
+          <div><span class="section-index">03</span><div><h2>涨停原因聚合</h2><p>从涨停原因文本自动拆分</p></div></div>
+        </div>
+        <div class="theme-list">
+          {% for theme in view.themes %}
+            <button class="theme-row" type="button" data-theme-filter="{{ theme.name }}" aria-pressed="false" title="筛选涨停原因：{{ theme.name }}">
+              <span>{{ '%02d'|format(loop.index) }}</span><b>{{ theme.name }}{% if theme.kind == 'industry' %}<span class="theme-kind-badge" title="没有命中热点题材，按官方一级行业归类">行业</span>{% endif %}</b><div><i style="width:{{ theme.width }}%"></i></div><strong>{{ theme.count }}</strong>
+            </button>
+          {% endfor %}
+        </div>
+        <details class="method-fold is-plain"><summary>口径说明</summary><p class="method-note">点击原因可筛选右侧涨停池；再次点击可取消。带“行业”角标的是没命中热点题材、退回官方一级行业的分类，不是真正的热点题材。当天只有它自己一只股票的分类会并入“其他”，“其他”固定排在最后、不参与数量排序。该聚合不代表概念相关度或投资价值。</p></details>
+      </article>
+
+      {% if view.dragon_tiger_theme.available %}
+        <article class="panel theme-panel">
+          <div class="panel-title">
+            <div><span class="section-index">04</span><div><h2>龙虎榜资金聚合</h2><p>按题材汇总当日净买入金额</p></div></div>
+          </div>
+          <div class="theme-list dragon-tiger-theme-list">
+            {% for theme in view.dragon_tiger_theme.themes %}
+              <a class="theme-row" href="/market-dragon-tiger?date={{ view.selected_date }}" title="在龙虎榜页查看：{{ theme.name }}">
+                <span>{{ '%02d'|format(loop.index) }}</span><b>{{ theme.name }}{% if theme.kind == 'industry' %}<span class="theme-kind-badge" title="没有命中热点题材，按官方一级行业归类">行业</span>{% endif %}</b><div><i style="width:{{ theme.width }}%"></i></div><strong>{{ theme.net_value_text }}</strong>
+              </a>
+            {% endfor %}
+          </div>
+          <details class="method-fold is-plain"><summary>口径说明</summary><p class="method-note">同一套涨停原因/概念分类逻辑，但统计的是净买入金额而不是股票数量——跟左边的涨停原因聚合是两个不同的信号，题材相同也不代表资金流向一致。只统计净买入为正的题材；分类与折叠规则同上。</p></details>
+        </article>
+      {% endif %}
+    </div>
+
+    <article class="panel pool-panel" data-pool-panel>
+      <div class="panel-title pool-heading">
+        <div><span class="section-index">05</span><div><h2>涨停池</h2><p>共 <b data-pool-count>{{ view.pool_count }}</b> 条匹配结果{% if view.theme_filter %} · 题材：{{ view.theme_filter }}{% endif %}</p></div></div>
+        <form id="filter-form" class="filters" data-pool-filter-form>
+          <label class="search-box"><span>⌕</span><input name="q" value="{{ view.query }}" placeholder="搜索名称、代码、涨停原因" autocomplete="off"></label>
+          <select name="board" aria-label="连板筛选">
+            <option value="all" {% if view.board_filter == 'all' %}selected{% endif %}>全部梯队</option>
+            <option value="first" {% if view.board_filter == 'first' %}selected{% endif %}>首板</option>
+            <option value="multi" {% if view.board_filter == 'multi' %}selected{% endif %}>二板及以上</option>
+            <option value="2" {% if view.board_filter == '2' %}selected{% endif %}>二板</option>
+            <option value="3" {% if view.board_filter == '3' %}selected{% endif %}>三板</option>
+            <option value="4" {% if view.board_filter == '4' %}selected{% endif %}>四板</option>
+          </select>
+        </form>
+      </div>
+      <div class="table-scroll" tabindex="0">
+        <table>
+          <thead><tr><th>股票</th><th>涨幅</th><th>连板</th><th>封板时间</th><th>封单金额</th><th>涨停原因</th></tr></thead>
+          <tbody>
+            {% for stock in view.pool %}
+              <tr data-pool-row
+                  data-search="{{ stock.name }} {{ stock.ticker }} {{ stock.thscode }} {{ stock.limit_up_reason or '' }} {{ stock.continue_day_text or '' }}"
+                  data-themes="{{ stock.theme_label or '' }}"
+                  data-board="{{ stock.continue_day_cnt or 1 }}">
+                <td><a class="pool-stock-link" href="{{ ql.quote_href(stock.ticker, '市场情绪', emotion_return_to) }}" title="在专业看盘中查看 K 线"><b>{{ stock.name }}</b><small>{{ stock.thscode }}</small></a></td>
+                <td class="up">+{{ stock.price_change_ratio_pct|round(2) }}%</td>
+                <td><span class="board-tag {% if stock.continue_day_cnt >= 3 %}hot{% endif %}">{{ stock.continue_day_text or '首板' }}</span></td>
+                <td class="mono">{{ stock.limit_up_time or '—' }}</td>
+                <td>{{ stock.seal_money_text }}</td>
+                <td class="reason">{{ stock.limit_up_reason or '未披露' }}</td>
+              </tr>
+            {% endfor %}
+              <tr data-pool-empty hidden><td colspan="6" class="table-empty">没有匹配的涨停股票</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+  {% endif %}
+
+  <footer>
+    <span>数据源：同花顺金融数据 API · 接入：hithink-finance CLI</span>
+    <span>涨停池为指定交易日截面；30 日脉冲按各日完整涨停池重建</span>
+    <strong>仅供复盘研究 · 非投资建议</strong>
+  </footer>
+{% endif %}

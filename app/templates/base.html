@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A 股个人交易复盘控制台">
+    <title>{% block title %}A 股复盘控制台{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='/img/favicon.svg') }}?v=20260824-infinity">
+    {% block head_extra %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}?v=20261205-uxpass3">
+    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+    <script src="https://unpkg.com/lightweight-charts@5.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+    <script type="module" src="{{ url_for('static', path='/js/main.js') }}?v=20261207-chartresize"></script>
+  </head>
+  <body data-theme="light">
+    {% block body %}
+    <div class="shell">
+      <aside class="sidebar" aria-label="主导航">
+        <a class="brand" href="/" aria-label="返回今日总览">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <path d="M32,32 C32,20 14,20 14,32 C14,44 32,44 32,32 Z" fill="none" stroke="#ff5d68" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M32,32 C32,20 50,20 50,32 C50,44 32,44 32,32 Z" fill="none" stroke="#43c58a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="32" cy="32" r="2.6" fill="#ffffff"/>
+            </svg>
+          </span>
+          <span><b>A - War Room</b><small>A股-交易、操盘、复盘</small></span>
+        </a>
+        <nav>
+          <p class="nav-group">工作台</p>
+          <a class="nav-item {% if active_page == 'today' %}active{% endif %}" href="/" {% if active_page == 'today' %}aria-current="page"{% endif %}><span>01</span>今日总览</a>
+          <a class="nav-item {% if active_page == 'emotion' %}active{% endif %}" href="/market-emotion" {% if active_page == 'emotion' %}aria-current="page"{% endif %}><span>02</span>市场情绪</a>
+          <a class="nav-item {% if active_page == 'mainlines' %}active{% endif %}" href="/market-mainlines" {% if active_page == 'mainlines' %}aria-current="page"{% endif %}><span>03</span>题材主线</a>
+          <a class="nav-item {% if active_page == 'dragon-tiger' %}active{% endif %}" href="/market-dragon-tiger" {% if active_page == 'dragon-tiger' %}aria-current="page"{% endif %}><span>04</span>龙虎榜</a>
+          <a class="nav-item {% if active_page == 'indices' %}active{% endif %}" href="/market-indices" {% if active_page == 'indices' %}aria-current="page"{% endif %}><span>05</span>指数行情</a>
+          <a class="nav-item {% if active_page == 'portfolio' %}active{% endif %}" href="/portfolio" {% if active_page == 'portfolio' %}aria-current="page"{% endif %}><span>06</span>持仓与交易</a>
+          <a class="nav-item {% if active_page == 'stocks' %}active{% endif %}" href="/stocks" {% if active_page == 'stocks' %}aria-current="page"{% endif %}><span>07</span>个股跟踪</a>
+          <a class="nav-item {% if active_page == 'quote' %}active{% endif %}" href="/quote" {% if active_page == 'quote' %}aria-current="page"{% else %}target="_blank" rel="noopener" title="在新标签页打开专业看盘"{% endif %}><span>08</span>专业看盘</a>
+          <a class="nav-item {% if active_page == 'backtest' %}active{% endif %}" href="/strategy-backtest" {% if active_page == 'backtest' %}aria-current="page"{% endif %}><span>09</span>策略回测</a>
+          <a class="nav-item {% if active_page == 'vcp-plan' %}active{% endif %}" href="/vcp-plan" {% if active_page == 'vcp-plan' %}aria-current="page"{% endif %}><span>10</span>VCP 计划</a>
+          <a class="nav-item {% if active_page == 'plan' %}active{% endif %}" href="/review-plan" {% if active_page == 'plan' %}aria-current="page"{% endif %}><span>11</span>交易日档案</a>
+          <p class="nav-group system-group">系统</p>
+          <a class="nav-item {% if active_page == 'statistics' %}active{% endif %}" href="/statistics" {% if active_page == 'statistics' %}aria-current="page"{% endif %}><span>12</span>交易统计</a>
+          <a class="nav-item {% if active_page == 'settings' %}active{% endif %}" href="/settings" {% if active_page == 'settings' %}aria-current="page"{% endif %}><span>13</span>系统设置</a>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="theme-picker">
+            <span class="theme-picker-icon" data-theme-icon aria-hidden="true">☀</span>
+            <label class="theme-picker-copy" for="theme-select"><b>界面主题</b></label>
+            <select class="theme-select" id="theme-select" data-theme-select aria-label="选择界面主题">
+              <option value="light">正常模式</option>
+              <option value="soft">偏暗模式</option>
+              <option value="dark">经典深色</option>
+            </select>
+          </div>
+          <div class="sidebar-note">
+            <span class="live-dot"></span>
+            <div><b>数据源</b><small>同花顺金融数据 · 已连接</small></div>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        {% block page %}{% endblock %}
+      </main>
+    </div>
+    {% endblock %}
+  </body>
+</html>

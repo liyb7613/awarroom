@@ -1,0 +1,27 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article id="session-holdings-panel" class="panel portfolio-panel" aria-label="{{ archive.archive_date }} 收盘后持仓状况">
+  <div class="panel-title">
+    <div><span class="section-index">H</span><div><h2>收盘后持仓状况</h2><p>{{ archive.archive_date }} · 按当日收盘价估值，回放至该交易日的持仓重建</p></div></div>
+    {% if holdings %}<button class="privacy-toggle" type="button" data-privacy-toggle aria-pressed="false"><span aria-hidden="true">◉</span><b data-privacy-label>显示金额</b></button>{% endif %}
+  </div>
+  {% if holdings %}
+  <div class="portfolio-table-wrap"><table class="portfolio-table"><thead><tr>
+    <th style="width:18%">股票</th><th style="width:8%">市场</th><th style="width:9%">持仓</th><th style="width:13%">可用/锁定</th><th style="width:14%">平均成本</th><th style="width:12%">收盘价</th><th style="width:13%">市值</th><th>浮动盈亏</th>
+  </tr></thead><tbody>
+  {% for item in holdings %}
+  <tr>
+    <td><a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '交易日档案') }}" title="在专业看盘中查看 {{ item.stock_name }} 的 K 线"><b>{{ item.stock_name }}</b><small>{{ item.ticker }}</small></a></td>
+    <td><span class="market-chip">{{ item.market }}</span></td>
+    <td><span data-sensitive-value>{{ item.quantity }}</span></td>
+    <td><span data-sensitive-value>{{ item.available_quantity }} / {{ item.locked_quantity }}</span></td>
+    <td><span data-sensitive-value>¥ {{ item.average_cost|money(4) }}</span></td>
+    <td><span data-sensitive-value>{{ '%.3f'|format(item.close_price) if item.close_price is not none else '—' }}</span></td>
+    <td><span data-sensitive-value>{{ '¥ ' ~ item.market_value|money if item.market_value is not none else '—' }}</span></td>
+    <td>
+      {% if item.unrealized_pnl is not none %}<span data-sensitive-value class="{{ 'up' if item.unrealized_pnl > 0 else 'down' if item.unrealized_pnl < 0 else '' }}">{{ item.unrealized_pnl|money(signed=True) }} · {{ '+' if item.unrealized_pnl_pct > 0 else '' }}{{ '%.2f'|format(item.unrealized_pnl_pct) }}%</span>{% else %}—{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="portfolio-empty"><b>该交易日收盘后空仓</b><span>当天没有需要跨日持有的仓位。</span></div>{% endif %}
+</article>

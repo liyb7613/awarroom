@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}交易日档案 · A 股复盘控制台{% endblock %}
+
+{% block head_extra %}
+<!-- Same self-hosted layui, same "before app.css" ordering requirement, as
+     quote.html's own head_extra -- needed here now too for the 导出图片/
+     导出PDF split-button's dropdown (export-menu.js). -->
+<link rel="stylesheet" href="{{ url_for('static', path='/vendor/layui/css/layui.css') }}">
+{% endblock %}
+
+{% block page %}
+  <header class="topbar review-plan-topbar">
+    <div class="console-title">
+      <span class="console-mark">P</span>
+      <div>
+        <h1>交易日档案</h1>
+        <p class="console-subtitle">当日计划 · 盘中决策 · 盘后复盘，全部归属于同一个交易日</p>
+      </div>
+    </div>
+    <div class="review-plan-topbar-actions">
+      <div class="export-menu-tools" data-export-menu-tools>
+        <a class="plan-export-link export-menu-main" id="review-plan-export-trigger" data-export-menu-main href="/review-plan/export.pdf?date={{ archive.archive_date }}" title="导出当日交易日日记 PDF（内容较长时 Adobe Reader 可能提示页面尺寸超出范围，可改用图片格式）">导出 PDF<span class="export-menu-arrow-zone"><i class="layui-icon layui-icon-down"></i></span></a>
+        <div hidden>
+          <a href="/review-plan/export.pdf?date={{ archive.archive_date }}" data-export-menu-item data-export-menu-label="导出 PDF" data-export-menu-hint="内容较长时 Adobe Reader 可能提示「页面尺寸超出范围」，建议改用 Chrome / 电脑自带预览打开，或直接选择导出图片">导出 PDF</a>
+          <a href="/review-plan/export.png?date={{ archive.archive_date }}" data-export-menu-item data-export-menu-label="导出图片">导出图片</a>
+        </div>
+      </div>
+      <a class="plan-today-link" href="/">返回今日总览 <span>→</span></a>
+    </div>
+  </header>
+
+  <section class="today-body review-plan-body session-dossier-body">
+    {% if archive.holiday_coverage_stale %}
+    <div class="holiday-coverage-warning">⚠ 节假日名单覆盖范围不够，"下一交易日"判断可能不准确，请前往<a href="/settings#holiday-calendar-settings">系统设置</a>同步节假日名单</div>
+    {% endif %}
+    <nav class="plan-date-navigator" aria-label="交易日档案导航">
+      {% if archive.previous_date %}<a class="plan-date-arrow" href="/review-plan?date={{ archive.previous_date }}" aria-label="前一交易日">‹</a>{% else %}<span class="plan-date-arrow disabled">‹</span>{% endif %}
+      <div class="plan-date-current">
+        <small>交易日</small>
+        <b>{{ archive.archive_date }}</b>
+        <span>{{ archive.selected_weekday }} · {{ archive.selected_status }}</span>
+      </div>
+      {% if archive.next_date %}<a class="plan-date-arrow" href="/review-plan?date={{ archive.next_date }}" aria-label="后一交易日">›</a>{% else %}<span class="plan-date-arrow disabled">›</span>{% endif %}
+      <form class="plan-date-picker" method="get" action="/review-plan">
+        <label for="plan-date-select"><span>选择交易日档案</span></label>
+        <select id="plan-date-select" name="date" data-submit-on-change aria-label="选择交易日档案">
+          {% for option in archive.date_options %}<option value="{{ option.date }}" {% if option.date == archive.archive_date %}selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+        <button type="submit">查看</button>
+      </form>
+      {% if not archive.is_current_archive %}<a class="return-current-plan" href="/review-plan">回到当前交易日</a>{% endif %}
+    </nav>
+
+    <div class="plan-date-strip" aria-label="近期交易日">
+      {% for item in archive.nearby_dates %}
+        <a class="{{ 'selected' if item.selected else '' }}" href="/review-plan?date={{ item.date }}">
+          <i class="{{ 'published' if item.status in ['计划已发布', '复盘完成'] else 'draft' if item.status in ['计划草稿', '复盘草稿'] else '' }}"></i>
+          <span>{{ item.date[5:] }}</span><small>{{ item.status }}</small>
+        </a>
+      {% endfor %}
+    </div>
+
+    {% include "partials/work_backlog.html" %}
+
+    <div class="session-dossier-context" aria-label="交易日档案状态">
+      <div class="{{ 'done' if daily_plan.is_published else 'pending' }}"><small>01 · 盘前</small><b>当日交易计划</b><span>{{ daily_plan.status_label if daily_plan.plan_saved else '未制定' }}{% if daily_plan.creation_timing %} · {{ daily_plan.creation_timing }}{% endif %}</span></div>
+      <i>→</i>
+      <div class="{{ 'done' if intraday.event_count else 'pending' }}"><small>02 · 盘中</small><b>盘中决策记录</b><span>{{ intraday.event_count }} 条记录 · {{ intraday.pending_count }} 条待补充</span></div>
+      <i>→</i>
+      <div class="{{ 'done' if trade_review.all_completed or not trade_review.stock_count else 'pending' }}"><small>03 · 成交</small><b>成交与个股复盘</b><span>{{ trade_review.execution_count }} 笔成交 · {{ trade_review.completed_count }}/{{ trade_review.stock_count }} 已复盘</span></div>
+      <i>→</i>
+      <div class="{{ 'done' if session_review.is_completed else 'skipped' if session_review.is_skipped else 'pending' }}"><small>04 · 盘后</small><b>盘后综合复盘</b><span>{{ session_review.status_label }}{% if session_review.is_backfill %} · 补录{% endif %}</span></div>
+      <p><b>同日归档原则</b><span>计划、记录和复盘只属于 {{ archive.archive_date }}；缺失事项会进入待办，但不会阻塞其他交易日。</span></p>
+    </div>
+
+    {% if strategy_workspace.enabled %}{% include "partials/strategy_candidates.html" %}{% endif %}
+
+    {% if archive.is_plan_editable %}
+      {% include "partials/daily_plan.html" %}
+    {% else %}
+      <div class="history-mode-banner"><span>{{ 'FUTURE' if archive.is_future else 'ARCHIVE' }}</span><div><b>{{ archive.archive_date }} 当日计划</b><small>{% if archive.is_future %}尚未进入该交易日的计划编制窗口。{% else %}历史计划保持原样，避免事后修改伪装成盘前决策。{% endif %}</small></div></div>
+      {% include "partials/historical_plan.html" %}
+    {% endif %}
+
+    <section class="review-intraday-section" aria-label="当日盘中记录">
+      <div class="review-intraday-context">
+        <div><b>{{ intraday.trade_date }} 盘中决策记录</b><small>手动观察与关注清单状态联动共同组成当天真实的决策轨迹。</small></div>
+      </div>
+      {% include "partials/intraday_records.html" %}
+    </section>
+
+    {% include "partials/daily_trade_reviews.html" %}
+
+    {% include "partials/session_holdings.html" %}
+
+    {% include "partials/session_review.html" %}
+
+    {% if archive.next_plan_date %}
+    <section class="next-session-action {{ 'ready' if session_review.is_completed else '' }}">
+      <div><b>下一交易日：{{ archive.next_plan_date }}</b><span>{% if session_review.is_completed %}当天复盘已经完成，可以把结论带入下一交易日的独立计划。{% else %}即使今天暂时未复盘，也可以先制定下一日计划；未完成复盘仍会保留在待办中。{% endif %}</span></div>
+      <a href="/review-plan?date={{ archive.next_plan_date }}#daily-plan-panel">制定 {{ archive.next_plan_date }} 计划 <span>→</span></a>
+    </section>
+    {% endif %}
+
+    <footer class="today-footer">
+      <span>交易日档案、计划、盘中记录与复盘：本机 DuckDB</span>
+      <span>补录保留真实保存时间 · 旧计划不会自动继承</span>
+      <strong>仅供复盘研究 · 非投资建议</strong>
+    </footer>
+  </section>
+  <script src="{{ url_for('static', path='/vendor/layui/layui.js') }}" defer></script>
+{% endblock %}

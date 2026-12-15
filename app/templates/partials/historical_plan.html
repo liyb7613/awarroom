@@ -1,0 +1,31 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article class="panel historical-plan-panel" aria-label="历史操作计划">
+  <div class="panel-title">
+    <div><span class="section-index">01</span><div><h2>当日交易计划</h2><p>{{ daily_plan.trade_date }} · 保留当时保存状态与创建时间</p></div></div>
+    <span class="plan-save-state {{ 'saved' if daily_plan.is_published else '' }}">{{ daily_plan.status_label if daily_plan.plan_saved else '无计划' }}</span>
+  </div>
+
+  {% if daily_plan.plan_saved %}
+    <div class="execution-summary historical-plan-summary">
+      <div><small>市场判断</small><b>{{ daily_plan.market_view }}</b><span>当时判断</span></div>
+      <div><small>仓位上限</small><b>{{ daily_plan.position_limit_pct }}%</b></div>
+      <div><small>计划股票</small><b>{{ daily_plan.item_count }}</b></div>
+      <div><small>已执行</small><b>{{ daily_plan.executed_count }}</b></div>
+    </div>
+    {% if daily_plan.focus_theme_list %}<div class="execution-themes"><small>关注方向</small>{% for theme in daily_plan.focus_theme_list %}<span>{{ theme }}</span>{% endfor %}</div>{% endif %}
+    <div class="execution-notes">
+      <p><small>核心操作思路</small><span>{{ daily_plan.strategy_note or '当日未填写' }}</span></p>
+      <p class="risk"><small>风险约束</small><span>{{ daily_plan.risk_note or '当日未填写' }}</span></p>
+    </div>
+    <div class="historical-watchlist">
+      {% for item in daily_plan["items"] %}
+        <article class="historical-watch-item status-{{ item.status }}">
+          <header>{% if item.ticker %}<a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '交易日档案') }}" title="在专业看盘中查看 {{ item.name }} 的 K 线"><b>{{ item.name }}</b><small>{{ item.ticker }}{% if item.theme %} · {{ item.theme }}{% endif %}</small></a>{% else %}<div><b>{{ item.name }}</b><small>{{ item.thscode or '未填写代码' }}{% if item.theme %} · {{ item.theme }}{% endif %}</small></div>{% endif %}<span>{{ item.status_label }}</span></header>
+          <div><p><small>计划动作</small><span>{{ item.planned_action }}</span></p><p><small>关注理由</small><span>{{ item.rationale or '当日未填写' }}</span></p><p><small>触发条件</small><span>{{ item.trigger_condition or '当日未填写' }}</span></p><p><small>失效条件</small><span>{{ item.invalidation_condition or '当日未填写' }}</span></p></div>
+        </article>
+      {% else %}<div class="historical-empty">当日计划没有关注股票</div>{% endfor %}
+    </div>
+  {% else %}
+    <div class="historical-empty large"><span>—</span><div><b>该交易日没有保存计划</b><small>你仍可以使用前后交易日按钮继续查看其他历史记录。</small></div></div>
+  {% endif %}
+</article>

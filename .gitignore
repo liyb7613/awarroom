@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# AppleDouble sidecar files -- macOS writes one of these next to every file
+# it touches on a volume that can't natively hold Unix permissions/xattrs
+# (exFAT/FAT32/some network shares). Harmless junk, but without this the
+# project working from such a volume regrows hundreds of them on every
+# chmod/save and they'd otherwise show up as untracked noise in every
+# `git status`.
+._*
+data/backups/
+data/market-cache.duckdb
+data/market-emotion.duckdb
+*.duckdb.wal
+
+# Runtime caches written by the running app (REST-provider snapshots,
+# ladder/calendar refreshes, etc.) — these were accidentally committed at
+# some point in the past, which meant every deploy's `git checkout -f`
+# silently reset the live server's freshly-refreshed cache back to
+# whatever stale snapshot happened to be committed. Never re-add these.
+data/limit-up-ladder.json
+data/trading-calendar.json
+data/a-share-symbols.json
+data/cache-meta.json
+data/limit-up-pool.json
+data/limit-up-pools/

@@ -1,0 +1,258 @@
+{#- VCP 每日提醒。邮件客户端只认表格排版和行内样式，颜色写死，不用图片和脚本。
+    看板的 VCP 计划页也直接用这份，放在 iframe 里和看板样式隔开（embedded=True：链接用站内地址、不要底部按钮）。
+    A 股习惯：涨/赚/买入价红色，跌/亏/止损绿色，要卖的橙色。 -#}
+{%- set RED = "#d1342b" -%}{%- set RED_BG = "#fdeeed" -%}
+{%- set GREEN = "#13854a" -%}{%- set GREEN_BG = "#e7f5ed" -%}
+{%- set ORANGE = "#b9590b" -%}{%- set ORANGE_BG = "#fff3e3" -%}
+{%- set BLUE = "#1f5fd1" -%}{%- set BLUE_BG = "#e9f0ff" -%}
+{%- set INK = "#1c2026" -%}{%- set SUB = "#5f6670" -%}{%- set MUTED = "#9aa1ab" -%}
+{%- set LINE = "#e6e8ec" -%}{%- set PAGE = "#f3f4f6" -%}
+{%- set FONT = "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Helvetica Neue',Arial,sans-serif" -%}
+{%- macro tone(v) -%}{%- if v is none -%}{{ SUB }}{%- elif v > 0 -%}{{ RED }}{%- elif v < 0 -%}{{ GREEN }}{%- else -%}{{ INK }}{%- endif -%}{%- endmacro -%}
+{%- macro stock(name, ticker) -%}
+  {%- if embedded -%}<a href="/quote/{{ ticker }}" target="_blank" rel="noopener" style="color:{{ INK }};text-decoration:none;font-weight:600;">{{ name }}</a>
+  {%- elif base_url -%}<a href="{{ base_url }}/quote/{{ ticker }}" style="color:{{ INK }};text-decoration:none;font-weight:600;">{{ name }}</a>
+  {%- else -%}<span style="font-weight:600;">{{ name }}</span>{%- endif -%}
+  <span style="color:{{ MUTED }};font-size:12px;font-weight:400;"> {{ ticker }}</span>
+{%- endmacro -%}
+{%- macro section(title, count=None, color=INK, note="") -%}
+  <tr><td style="padding:22px 24px 10px 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td style="font-size:16px;font-weight:700;color:{{ color }};">{{ title }}{% if count is not none %}<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:{{ PAGE }};color:{{ SUB }};font-size:12px;font-weight:600;vertical-align:2px;">{{ count }}</span>{% endif %}</td>
+      {% if note %}<td align="right" style="font-size:12px;color:{{ MUTED }};">{{ note }}</td>{% endif %}
+    </tr></table>
+  </td></tr>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>VCP 计划</title></head>
+<body style="margin:0;padding:0;background:{{ 'transparent' if embedded else PAGE }};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ 'transparent' if embedded else PAGE }};font-family:{{ FONT }};color:{{ INK }};">
+<tr><td align="center" style="padding:{{ '0' if embedded else '20px 10px' }};">
+{%- if not plan.available %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;overflow:hidden;">
+  <tr><td style="padding:32px 24px;font-size:15px;color:{{ SUB }};line-height:1.7;">{{ plan.reason }}</td></tr>
+</table>
+{%- else %}
+{%- set s = plan.settings %}{%- set a = plan.account %}{%- set g = plan.gate %}
+{#- 前半（开不开新仓、账户、明天卖、明天买）和后半（今天突破、持仓、战绩）。
+    邮件里上下接着排成一列；看板页面宽，左右两栏并排，窄了再变回一列。 #}
+{%- set left %}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+
+  {#- ======== 头部：日期 + 能不能开新仓 ======== #}
+  <tr><td style="padding:24px 24px 6px 24px;">
+    <div style="font-size:12px;color:{{ MUTED }};letter-spacing:0.5px;">VCP 计划 · {{ plan.today }} {{ plan.today|weekday }}收盘后</div>
+    <div style="font-size:24px;font-weight:700;margin-top:6px;line-height:1.3;">明天 {{ plan.tomorrow|mmdd }} {{ plan.tomorrow|weekday }}</div>
+  </td></tr>
+  <tr><td style="padding:10px 24px 4px 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ BLUE_BG if g.open else PAGE }};border-radius:10px;">
+      <tr><td style="padding:14px 16px;">
+        <div style="font-size:18px;font-weight:700;color:{{ BLUE if g.open else SUB }};">{{ "可以开新仓" if g.open else "暂停开新仓" }}</div>
+        <div style="font-size:13px;color:{{ SUB }};margin-top:4px;line-height:1.6;">
+          前 {{ plan.rules.gate_lookback }} 个交易日突破 <b style="color:{{ INK }};">{{ g.count }}</b> 笔，门槛 {{ g.min }} 笔。
+          {%- if not g.open %}行情冷清时开新仓胜率低，明天只卖不买。{% endif %}
+        </div>
+        {%- set pct = [g.count / g.min * 100, 100]|min %}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;"><tr>
+          <td width="{{ pct|round|int }}%" style="height:6px;background:{{ BLUE if g.open else MUTED }};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
+          {% if pct < 100 %}<td style="height:6px;background:{{ LINE }};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+        </tr></table>
+      </td></tr>
+    </table>
+  </td></tr>
+
+  {#- ======== 账户概况 ======== #}
+  <tr><td style="padding:14px 18px 2px 18px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      {%- for row in [
+            ("持仓市值", a.value|money, INK, a.count ~ " 只"),
+            ("浮动盈亏", a.pnl|signed, tone(a.pnl), (a.pnl_pct|signed(1, "%")) if a.pnl_pct is not none else ""),
+            ("今天盈亏", a.day_pnl|signed, tone(a.day_pnl), "按收盘估算"),
+            ("今年已实现", a.realized_year|signed, tone(a.realized_year), "本月 " ~ (a.realized_month|signed)),
+          ]|batch(2) %}
+      <tr>
+        {%- for label, value, color, small in row %}
+        <td width="50%" valign="top" style="padding:0 6px 10px 6px;">
+          <div style="background:{{ PAGE }};border-radius:10px;padding:10px 12px;">
+            <div style="font-size:12px;color:{{ SUB }};">{{ label }}<span style="float:right;color:{{ MUTED }};font-size:11px;">{{ small }}</span></div>
+            <div style="font-size:20px;font-weight:700;color:{{ color }};margin-top:4px;white-space:nowrap;">{{ value }}</div>
+          </div>
+        </td>
+        {%- endfor %}
+      </tr>
+      {%- endfor %}
+    </table>
+    {%- if a.missing_price %}<div style="font-size:12px;color:{{ MUTED }};padding:6px 6px 0 6px;">有 {{ a.missing_price }} 只没取到收盘价，没算进市值</div>{% endif %}
+  </td></tr>
+
+  {#- ======== 明天卖出 ======== #}
+  {{ section("明天卖出", plan.sell_tomorrow|length, ORANGE, "拿满 7 个交易日，收盘卖") }}
+  <tr><td style="padding:0 24px;">
+    {%- if plan.sell_tomorrow %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ ORANGE_BG }};border-radius:10px;">
+      {%- for r in plan.sell_tomorrow %}
+      <tr><td style="padding:12px 14px;{% if not loop.last %}border-bottom:1px solid #f6dfc0;{% endif %}">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td style="font-size:15px;">{{ stock(r.name, r.ticker) }}
+            <div style="font-size:12px;color:{{ ORANGE }};margin-top:3px;font-weight:600;">{{ r.sell_note }} · 卖 {{ r.quantity }} 股</div></td>
+          <td align="right" style="white-space:nowrap;">
+            <div style="font-size:16px;font-weight:700;color:{{ tone(r.pnl) }};">{{ r.pnl|signed }}</div>
+            <div style="font-size:12px;color:{{ tone(r.pnl) }};">{{ r.pnl_pct|signed(1, "%") }}</div></td>
+        </tr></table>
+      </td></tr>
+      {%- endfor %}
+    </table>
+    {%- else %}
+    <div style="font-size:13px;color:{{ MUTED }};padding:2px 0 4px 0;">明天没有到期要卖的</div>
+    {%- endif %}
+  </td></tr>
+
+  {#- ======== 明天可买 ======== #}
+  {%- set buy = plan.candidates if g.open else plan.paused_candidates %}
+  {{ section("明天要盯的：涨过买入价就买" if g.open else "在等突破的票（暂停中，涨过买入价也不买）", buy|length, RED if g.open else SUB, "离买入价近的在前") }}
+  <tr><td style="padding:0 24px;">
+    {%- if buy %}
+    {%- if g.open %}
+    <div style="font-size:12px;color:{{ SUB }};padding:0 0 10px 0;line-height:1.6;">这些票还没突破。建议明天开盘前给每只挂一个条件单（价格 ≥ 买入价时买入），没涨过就不成交；高开在买入价上面，会按开盘价成交。每笔约 {{ s.trade_amount|money }} 元，整百股；钱不够就先触发的先买，用完为止。</div>
+    {%- else %}
+    <div style="font-size:12px;color:{{ SUB }};padding:0 0 10px 0;line-height:1.6;">现在暂停开新仓：这些票明天就算涨过买入价也不买，列出来只是让你知道哪些在排队。等邮件顶部变成“可以开新仓”再挂条件单。</div>
+    {%- endif %}
+    {%- for c in buy %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid {{ LINE }};border-radius:10px;margin-bottom:10px;{% if not g.open %}background:#fafafa;{% endif %}">
+      <tr><td style="padding:12px 14px 4px 14px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td style="font-size:15px;">{{ stock(c.name, c.ticker) }}</td>
+          <td align="right" style="font-size:12px;color:{{ SUB }};white-space:nowrap;">离买入价还差 <b style="color:{{ RED }};">{{ "%.1f"|format(c.distance_pct) }}%</b></td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="padding:6px 8px 4px 8px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          {%- set cells = [("买入价", c.pivot|price, RED), ("买 " ~ c.shares ~ " 股", "≈" ~ (c.amount|money), INK), ("最晚买入", c.last_buy_day|mmdd, INK)] %}
+          {%- if c.stop_price %}{%- set cells = cells + [("跌到就卖", c.stop_price|price, GREEN)] %}{% endif %}
+          {%- for label, value, color in cells %}
+          <td width="{{ (100 / cells|length)|round|int }}%" valign="top" style="padding:0 6px;">
+            <div style="font-size:12px;color:{{ SUB }};white-space:nowrap;">{{ label }}</div>
+            <div style="font-size:{{ 17 if cells|length > 3 else 19 }}px;font-weight:700;color:{{ color }};margin-top:2px;white-space:nowrap;">{{ value }}</div>
+          </td>
+          {%- endfor %}
+        </tr></table>
+      </td></tr>
+      {%- if g.open %}
+      <tr><td style="padding:6px 14px 0 14px;">
+        <span style="display:inline-block;padding:4px 10px;border-radius:6px;background:{{ RED_BG }};color:{{ RED }};font-size:13px;font-weight:600;">条件单：价格 ≥ {{ c.pivot|price }} 买入 {{ c.shares }} 股</span>
+      </td></tr>
+      {%- endif %}
+      <tr><td style="padding:6px 14px 11px 14px;font-size:12px;color:{{ MUTED }};line-height:1.6;">
+        {{ c.signal_date|mmdd }} 入选 · 收缩 {{ c.contractions or "—" }} 次 · 3个月强度前 {{ ((1 - c.rs) * 100)|round|int }}% · 离一年高点 {{ ((1 - c.high_ratio) * 100)|round(1) }}% · 收盘 {{ c.close|price }}
+      </td></tr>
+    </table>
+    {%- endfor %}
+    {%- else %}
+    <div style="font-size:13px;color:{{ MUTED }};padding:2px 0 4px 0;">没有在等突破的票</div>
+    {%- endif %}
+    {%- if plan.filtered_out %}
+    <div style="font-size:12px;color:{{ SUB }};line-height:1.8;padding:2px 0 0 0;">
+      <b style="color:{{ SUB }};">不够强、不买（{{ plan.filtered_out|length }} 只）：</b>
+      {%- for c in plan.filtered_out %}{{ c.name }} {{ c.ticker }}<span style="color:{{ MUTED }};">（{{ c.reasons|join("，") }}）</span>{% if not loop.last %}、{% endif %}{% endfor %}
+    </div>
+    {%- endif %}
+  </td></tr>
+
+</table>{% endset %}
+{%- set right %}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  {#- ======== 今天突破 ======== #}
+  {{ section("今天已突破（只做记录，不追）", plan.breakouts|length, INK) }}
+  <tr><td style="padding:0 24px;">
+    {%- if plan.breakouts %}
+    <div style="font-size:12px;color:{{ SUB }};padding:0 0 8px 0;line-height:1.6;">这些票今天盘中已经涨过买入价，按规则应该在突破那一刻买。今天买到了的，第 7 个交易日收盘卖；没买到的明天不追。</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;">
+      <tr style="color:{{ MUTED }};font-size:12px;"><td style="padding:4px 0;">股票</td><td align="right">买入价</td><td align="right">收盘</td><td align="right">买到的话哪天卖</td></tr>
+      {%- for b in plan.breakouts %}
+      <tr><td style="padding:8px 0;border-top:1px solid {{ LINE }};">{{ stock(b.name, b.ticker) }}
+            {%- if not b.ok %}<div style="font-size:11px;color:{{ MUTED }};">按规则不买：{{ b.reasons|join("，") }}</div>{% endif %}</td>
+          <td align="right" style="border-top:1px solid {{ LINE }};white-space:nowrap;">{{ b.entry|price }}</td>
+          <td align="right" style="border-top:1px solid {{ LINE }};white-space:nowrap;color:{{ tone(b.return_pct) }};">{{ b.close|price }}<div style="font-size:11px;">{{ b.return_pct|signed(1, "%") }}</div></td>
+          <td align="right" style="border-top:1px solid {{ LINE }};white-space:nowrap;color:{{ INK if b.ok else MUTED }};">{{ (b.sell_day|mmdd) if b.ok else "—" }}</td></tr>
+      {%- endfor %}
+    </table>
+    {%- else %}
+    <div style="font-size:13px;color:{{ MUTED }};padding:2px 0 4px 0;">今天没有突破的</div>
+    {%- endif %}
+  </td></tr>
+
+  {#- ======== 持仓 ======== #}
+  {{ section("我的持仓", plan.holdings|length, INK, "A 股账户，按收盘价") }}
+  <tr><td style="padding:0 24px;">
+    {%- if plan.holdings %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;">
+      <tr style="color:{{ MUTED }};font-size:12px;"><td style="padding:4px 0;">股票</td><td align="right">成本 → 收盘</td><td align="right">盈亏</td></tr>
+      {%- for r in plan.holdings %}
+      <tr><td style="padding:9px 0;border-top:1px solid {{ LINE }};">{{ stock(r.name, r.ticker) }}
+            <div style="font-size:11px;margin-top:3px;line-height:1.7;">
+              {%- if r.is_vcp %}<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:{{ ORANGE_BG if r.sell_note else BLUE_BG }};color:{{ ORANGE if r.sell_note else BLUE }};font-weight:600;">VCP 第 {{ r.day_no }}/7 天</span>
+                <span style="color:{{ SUB }};"> {{ r.sell_day|mmdd }} 收盘卖{% if r.stop_price %} · 跌到 {{ r.stop_price|price }} 卖{% endif %}</span>
+              {%- else %}<span style="color:{{ MUTED }};">其他持仓</span>{% endif %}
+              <span style="color:{{ MUTED }};"> · {{ r.quantity }} 股</span>
+            </div></td>
+          <td align="right" style="border-top:1px solid {{ LINE }};white-space:nowrap;color:{{ SUB }};">{{ r.cost|price }} → <span style="color:{{ INK }};">{{ r.close|price }}</span></td>
+          <td align="right" style="border-top:1px solid {{ LINE }};white-space:nowrap;color:{{ tone(r.pnl) }};font-weight:600;">{{ r.pnl|signed }}<div style="font-size:11px;font-weight:400;">{{ r.pnl_pct|signed(1, "%") }}</div></td></tr>
+      {%- endfor %}
+    </table>
+    {%- else %}
+    <div style="font-size:13px;color:{{ MUTED }};padding:2px 0 4px 0;">现在空仓</div>
+    {%- endif %}
+  </td></tr>
+
+  {#- ======== 战绩 ======== #}
+  {%- set t = plan.track %}
+  {{ section(t.year ~ " 年 VCP 战绩", None, INK, "实盘 vs 回测同期") }}
+  <tr><td style="padding:0 18px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td width="50%" valign="top" style="padding:0 6px;">
+        <div style="border:1px solid {{ LINE }};border-radius:10px;padding:12px;">
+          <div style="font-size:12px;color:{{ SUB }};">我的实盘（做完的）</div>
+          <div style="font-size:20px;font-weight:700;color:{{ tone(t.real.pnl) }};margin-top:4px;">{{ t.real.pnl|signed }} 元</div>
+          <div style="font-size:12px;color:{{ SUB }};margin-top:4px;line-height:1.6;">{{ t.real.count }} 笔，赚钱 {{ t.real.wins }} 笔<br>平均每笔 <span style="color:{{ tone(t.real.avg_pct) }};">{{ t.real.avg_pct|signed(2, "%") }}</span></div>
+        </div>
+      </td>
+      <td width="50%" valign="top" style="padding:0 6px;">
+        <div style="border:1px solid {{ LINE }};border-radius:10px;padding:12px;">
+          <div style="font-size:12px;color:{{ SUB }};">回测同期（同一套规则）</div>
+          <div style="font-size:20px;font-weight:700;color:{{ tone(t.backtest.avg_pct) }};margin-top:4px;">{{ t.backtest.avg_pct|signed(2, "%") }} <span style="font-size:12px;font-weight:400;color:{{ SUB }};">每笔</span></div>
+          <div style="font-size:12px;color:{{ SUB }};margin-top:4px;line-height:1.6;">{{ t.backtest.count }} 笔，赚钱 {{ t.backtest.wins }} 笔<br>胜率 {{ ((t.backtest.wins / t.backtest.count * 100)|round|int ~ "%") if t.backtest.count else "—" }}</div>
+        </div>
+      </td>
+    </tr></table>
+  </td></tr>
+
+  {#- ======== 底部 ======== #}
+  <tr><td style="padding:22px 24px 24px 24px;">
+    <div style="font-size:12px;color:{{ SUB }};line-height:1.7;background:{{ PAGE }};border-radius:10px;padding:12px 14px;">
+      规则：VCP 入选后 {{ plan.rules.window }} 个交易日内涨过买入价就买；突破前一天离一年高点超过 20%、或 3 个月涨幅排在全市场后 20% 的不买；
+      前 {{ plan.rules.gate_lookback }} 天突破少于 {{ plan.rules.gate_min }} 笔暂停开新仓；买入当天算第 1 天，第 {{ plan.rules.hold_days }} 个交易日收盘卖。
+      {%- if s.stop_enabled %}保险止损：买入第二天起，盘中跌到买入价下方 {{ s.stop_pct }}% 就卖。{% endif %}
+      <br><span style="color:{{ MUTED }};">按历史回测规则生成，不构成投资建议。行情算到 {{ plan.computed_at }}，邮件生成于 {{ plan.generated_at }}。</span>
+    </div>
+    {%- if not embedded and base_url %}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;"><tr>
+      <td style="background:{{ INK }};border-radius:8px;"><a href="{{ base_url }}/vcp-plan" style="display:inline-block;padding:10px 18px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">打开看板 VCP 计划 →</a></td>
+    </tr></table>
+    {%- endif %}
+  </td></tr>
+</table>{% endset %}
+{%- if embedded %}
+<style>.vcp-col{width:50%;vertical-align:top;}.vcp-col-l{padding-right:8px;}.vcp-col-r{padding-left:8px;}
+@media (max-width:900px){.vcp-col{display:block;width:100%;padding:0 0 16px 0;}}</style>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+  <td class="vcp-col vcp-col-l"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;overflow:hidden;"><tr><td>{{ left }}</td></tr></table></td>
+  <td class="vcp-col vcp-col-r"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;overflow:hidden;"><tr><td>{{ right }}</td></tr></table></td>
+</tr></table>
+{%- else %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid {{ LINE }};border-radius:14px;border-collapse:separate;overflow:hidden;">
+  <tr><td>{{ left }}</td></tr>
+  <tr><td>{{ right }}</td></tr>
+</table>
+{%- endif %}
+{%- endif %}
+</td></tr></table>
+</body></html>

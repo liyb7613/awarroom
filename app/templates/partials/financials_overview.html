@@ -1,0 +1,33 @@
+{% if overview.ok %}
+<div class="financials-overview" data-financials-panel>
+  <script type="application/json" data-financials-data>{{ overview.trend|tojson }}</script>
+  <div class="financials-trend">
+    {% for statement_name, statement_metrics in overview.trend.metrics|groupby('group') %}
+    <div class="financials-metric-group">
+      <h5>{{ statement_name }}</h5>
+      <div class="financials-metric-tabs" role="tablist" aria-label="切换{{ statement_name }}指标">
+        {% for metric in statement_metrics %}<button type="button" data-financials-metric="{{ metric.key }}" aria-pressed="{{ 'true' if metric.key == overview.trend.metrics[0].key else 'false' }}">{{ metric.label }}</button>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="financials-chart-shell">
+      <div class="financials-chart-canvas" data-financials-chart-canvas></div>
+      <div class="financials-chart-tooltip" data-financials-chart-tooltip hidden></div>
+    </div>
+    <div class="financials-trend-table" data-financials-trend-table></div>
+  </div>
+  {% if overview.indicator_groups %}
+  <div class="financials-indicator-groups">
+    {% for group in overview.indicator_groups %}
+    <article class="financials-indicator-group">
+      <h4>{{ group.title }}</h4>
+      <dl>{% for row in group.rows %}<div><dt>{{ row.label }}</dt><dd>{{ '%.2f'|format(row.value) ~ row.unit if row.value is not none else '—' }}</dd></div>{% endfor %}</dl>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if overview.latest_report_label %}<p class="financials-report-note">最新一期财务健康度指标来自 {{ overview.latest_report_label }}</p>{% endif %}
+</div>
+{% else %}
+<div class="financials-overview-error"><span>财务数据暂不可用</span><small>{{ overview.error }}</small></div>
+{% endif %}

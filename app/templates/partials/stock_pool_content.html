@@ -1,0 +1,27 @@
+{% import "partials/_quote_link.html" as ql with context %}
+{% set stocks_return_to = "/stocks?status=" ~ status_filter ~ "&q=" ~ (query|urlencode) %}
+<article class="panel stock-pool-panel">
+  <div class="panel-title stock-pool-title"><div><span class="section-index">01</span><div><h2>跟踪池</h2><p>持仓和今日计划由系统推导；跟踪状态由你维护</p></div></div>
+    <form method="get" action="/stocks" class="stock-pool-filters" data-async-form data-async-action="/stocks/content">
+      <select name="status" aria-label="筛选跟踪状态" onchange="this.form.requestSubmit()">
+        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>当前跟踪</option>
+        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部档案</option>
+        {% for value,label in status_options %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label><span aria-hidden="true">⌕</span><input name="q" value="{{ query }}" placeholder="名称、代码或题材"><button type="submit">搜索</button></label>
+    </form>
+  </div>
+  {% if stocks %}<div class="stock-pool-grid">
+    {% for item in stocks %}<div class="research-stock-card stage-{{ item.runtime_stage }}">
+      <a class="research-stock-card-link" href="/stocks/{{ item.ticker }}" aria-label="打开 {{ item.stock_name }} 个股档案"></a>
+      <header><div><span class="market-chip">{{ item.market }}</span><a class="quote-row-link" href="{{ ql.quote_href(item.ticker, '个股观察', stocks_return_to) }}" title="在专业看盘中查看 {{ item.stock_name }} 的 K 线"><b>{{ item.stock_name }}</b><small>{{ item.ticker }}</small></a></div><em>{{ item.runtime_stage_label }}</em></header>
+      <div class="research-stock-market">
+        {% if item.market_fact %}<strong class="{{ 'up' if item.market_fact.change_pct and item.market_fact.change_pct > 0 else 'down' if item.market_fact.change_pct and item.market_fact.change_pct < 0 else '' }}">{{ '%.2f'|format(item.market_fact.close) }}</strong><span class="{{ 'up' if item.market_fact.change_pct and item.market_fact.change_pct > 0 else 'down' if item.market_fact.change_pct and item.market_fact.change_pct < 0 else '' }}">{{ '+' if item.market_fact.change_pct and item.market_fact.change_pct > 0 else '' }}{{ '%.2f'|format(item.market_fact.change_pct or 0) }}%</span><small>{{ item.market_fact.ma_state }} · 量能 {{ '%.2f'|format(item.market_fact.amount_ratio5 or 0) }}×</small>
+        {% else %}<strong>—</strong><span>暂无日线</span><small>完成日终同步后显示</small>{% endif %}
+      </div>
+      <div class="research-stock-thesis"><small>{{ item.theme or '尚未填写题材' }}</small><p>{{ item.latest_observation or item.initial_thesis or '尚未记录判断' }}</p></div>
+      <footer><span>{{ item.thesis_change_label }}</span><span>{{ item.observation_count }} 条记录 · {{ item.cycle_count }} 个周期</span><time>{{ item.latest_observation_date or item.first_followed_date }}</time></footer>
+    </div>{% endfor %}
+  </div>{% else %}<div class="research-empty"><span>◎</span><div><b>当前筛选下没有股票</b><small>从右上角加入跟踪池，或者调整状态和关键词筛选。</small></div></div>{% endif %}
+</article>
+{% if market.error %}<p class="research-source-note warning">本地行情暂不可用：{{ market.error }}。个股档案和手工观察仍可正常维护。</p>{% else %}<p class="research-source-note">行情事实来自 hithink-finance 本地 DuckDB 的收盘日线；研究判断来自本系统个人档案。</p>{% endif %}

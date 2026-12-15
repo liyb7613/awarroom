@@ -1,0 +1,46 @@
+{% import "partials/_quote_link.html" as ql with context %}
+{% set hot = view.hot_stocks %}
+<section class="panel hot-stocks-panel" aria-label="市场关注度">
+  <div class="panel-title">
+    <div><span class="section-index">03</span><div><h2>市场关注度</h2><p>同花顺热股榜前 30 · 排名变化 · 连续上榜 · 题材归属</p></div></div>
+    {% if hot.available %}<span class="hot-stocks-state">{{ hot.date }}{% if hot.is_live %} · 盘中实时{% endif %}</span>{% endif %}
+  </div>
+  {% if hot.available %}
+    <div class="theme-strength-summary hot-stocks-summary">
+      <div><small>关注集中</small><b>{{ hot.focus_name or '—' }}</b><span>{% if hot.focus_name %}{{ hot.focus_count }}只热股带该题材{% else %}热股未集中在预设题材{% endif %}</span></div>
+      <div><small>涨停</small><b>{{ hot.limit_up_count }}</b><span>热股中当日涨停</span></div>
+      <div><small>新上榜</small><b>{% if hot.previous_date %}{{ hot.new_count }}{% else %}—{% endif %}</b><span>{% if hot.previous_date %}较前一交易日新上榜{% else %}前一交易日热股榜缺失{% endif %}</span></div>
+      <div><small>最长连续</small><b>{{ hot.longest_streak }}{% if hot.streak_capped %}+{% endif %}天</b><span>{{ hot.longest_name }} 连续上榜</span></div>
+    </div>
+    <div class="table-scroll hot-stocks-scroll" tabindex="0">
+      <table class="hot-stocks-table">
+        <thead><tr><th>排名</th><th>股票</th><th>{% if hot.is_live %}现价{% else %}收盘价{% endif %}</th><th>涨跌幅</th><th>较前日</th><th>连续上榜</th><th>当日涨停</th><th>题材 / 行业</th></tr></thead>
+        <tbody>
+          {% for row in hot.rows %}
+            <tr>
+              <td class="mono">{{ '%02d'|format(row.rank) }}</td>
+              <td><a class="pool-stock-link" href="{{ ql.quote_href(row.ticker, '题材主线', return_to) }}" title="在专业看盘中查看 K 线"><b>{{ row.name }}</b><small>{{ row.thscode }}</small></a></td>
+              {% set tone = 'muted' if row.change_pct is none or row.change_pct == 0 else ('up' if row.change_pct > 0 else 'down') %}
+              <td class="mono">{% if row.price is not none %}<span class="{{ tone }}">{{ '%.2f'|format(row.price) }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="mono">{% if row.change_pct is not none %}<span class="{% if row.change_pct > 0 %}up{% elif row.change_pct < 0 %}down{% else %}muted{% endif %}">{{ '%+.2f'|format(row.change_pct) }}%</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="mono">
+                {% if row.rank_change is not none %}
+                  {% if row.rank_change > 0 %}<span class="up">↑{{ row.rank_change }}</span>{% elif row.rank_change < 0 %}<span class="down">↓{{ -row.rank_change }}</span>{% else %}<span class="muted">—</span>{% endif %}
+                {% elif row.is_new %}<span class="hot-new-badge">新上榜</span>
+                {% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="mono">{{ row.streak }}{% if row.streak > 60 %}+{% endif %}天</td>
+              <td>{% if row.limit_board %}<span class="hot-limit-badge">{% if row.limit_board >= 2 %}{{ row.limit_board }}板{% else %}首板{% endif %}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="hot-tags">
+                {% for tag in row.tags %}<span class="hot-tag{% if tag.kind == 'industry' %} industry{% endif %}">{{ tag.name }}</span>{% else %}<span class="muted">—</span>{% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <details class="method-fold"><summary>口径说明</summary><p class="theme-strength-method">口径：同花顺 24 小时热股榜前 30，按当日关注热度排名，与涨跌无关。涨跌幅为当日收盘相对前一交易日收盘，除权除息日按除权参考价计算{% if hot.is_live %}，盘中为实时行情{% endif %}；价格为实际成交价（不复权），盘中为现价、收盘后为收盘价。停牌或新股无前收盘时显示“—”。{% if hot.is_live %}今天的榜单仍在变化，次日收盘任务会存下当天的最终榜单；{% endif %}“较前日”和“连续上榜”对比的是前面交易日的榜单（{% if hot.previous_date %}前一交易日 {{ hot.previous_date }}{% else %}前一交易日榜单缺失，暂无法对比{% endif %}），连续上榜最多回看 60 个交易日。当日涨停的股票沿用上方题材卡片的归类；其余股票按自身同花顺概念匹配预设主线大类，一只股票可能同时带多个题材，都没命中时显示官方一级行业（灰色）。题材卡片上的“热股”数与本表标签一一对应。热度榜单有延迟，仅反映关注度，不构成交易信号或投资建议。</p></details>
+  {% else %}
+    <div class="module-empty compact"><b>热股榜暂不可用</b><span>{{ hot.error }}</span></div>
+  {% endif %}
+</section>

@@ -1,0 +1,288 @@
+<div class="quote-heading">
+  <div class="quote-card-head">
+    <div class="quote-identity"><h1>{{ stock.name }}</h1><span class="quote-code" data-ticker="{{ stock.ticker }}">{{ stock.thscode or stock.ticker }}</span></div>
+    {% if fact %}
+    <button type="button" class="quote-refresh-toggle" data-quote-refresh data-ticker="{{ stock.ticker }}" title="刷新这只股票的最新行情">
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    {% endif %}
+  </div>
+  {% if fact %}
+  {% set dir = 'up' if fact.change_pct and fact.change_pct > 0 else 'down' if fact.change_pct and fact.change_pct < 0 else '' %}
+  <div class="quote-price">
+    <b class="{{ dir }}">{{ '%.2f'|format(fact.close) }}</b>
+    <span class="{{ dir }}">{{ '+' if fact.change_pct and fact.change_pct > 0 else '' }}{{ '%.2f'|format(fact.change_pct or 0) }}%</span>
+    {% if fact.is_live and fact.quote_time %}
+    <small title="盘中快照价格，非收盘价——刷新一次快照才会更新">{{ fact.trade_date[5:] }} {{ fact.quote_time }} 快照</small>
+    {% else %}
+    <small>{{ fact.trade_date[5:] }} 收盘</small>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="quote-price"><small>本地暂无这只股票的日线数据</small></div>
+  {% endif %}
+  {% set has_facts = (industry and (industry.level1 or industry.level2)) or concepts or valuation or market.vcp_match %}
+  {% if has_facts %}
+  <div class="quote-facts">
+    {% if industry and (industry.level1 or industry.level2) %}
+    <div class="quote-fact" title="所属行业（同花顺行业分类）">
+      <span class="quote-fact-label">行业</span>
+      <span class="quote-fact-value">{{ [industry.level1, industry.level2]|select|join(' · ') }}</span>
+    </div>
+    {% endif %}
+    {% if concepts %}
+    <div class="quote-fact" title="{{ concepts|join('、') }}">
+      <span class="quote-fact-label">概念</span>
+      <span class="quote-fact-value"><span class="quote-fact-clip">{{ concepts[:3]|join(' · ') }}</span>{% if concepts|length > 3 %}<span class="quote-fact-more">+{{ concepts|length - 3 }}</span>{% endif %}</span>
+    </div>
+    {% endif %}
+    {% if valuation %}
+    {% set valuation_items = [] %}
+    {% if valuation.pe_ttm is not none %}{% set _ = valuation_items.append(('PE(TTM)', valuation.pe_ttm)) %}{% endif %}
+    {% if valuation.pe_mrq is not none %}{% set _ = valuation_items.append(('PE(MRQ)', valuation.pe_mrq)) %}{% endif %}
+    {% if valuation.pb_mrq is not none %}{% set _ = valuation_items.append(('PB', valuation.pb_mrq)) %}{% endif %}
+    {% if valuation.ps_ttm is not none %}{% set _ = valuation_items.append(('PS', valuation.ps_ttm)) %}{% endif %}
+    {% if valuation.pcf_ttm is not none %}{% set _ = valuation_items.append(('PCF', valuation.pcf_ttm)) %}{% endif %}
+    {% if valuation_items %}
+    <div class="quote-fact-group" data-quote-valuation>
+      {% for label, value in valuation_items %}
+      {% if loop.first %}
+      <div class="quote-fact quote-fact-toggle" data-quote-valuation-toggle role="button" tabindex="0" title="{{ '展开/收起更多估值指标' if valuation_items|length > 1 else '' }}">
+        <span class="quote-fact-label">{{ label }}</span>
+        <span class="quote-fact-value quote-fact-num">{{ '%.1f'|format(value) }}</span>
+        {% if valuation_items|length > 1 %}<i class="quote-valuation-caret" aria-hidden="true">›</i>{% endif %}
+      </div>
+      {% else %}
+      <div class="quote-fact quote-valuation-extra" hidden>
+        <span class="quote-fact-label">{{ label }}</span>
+        <span class="quote-fact-value quote-fact-num">{{ '%.1f'|format(value) }}</span>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+    {% if market.vcp_match %}
+    {% set vcp = market.vcp_match %}
+    <div class="quote-fact quote-fact-vcp {{ 'is-breakout' if vcp.is_breakout else 'is-stale' if vcp.is_stale else '' }}" title="{{ vcp.contraction_count }}次收缩 · 收紧区间{{ vcp.tightness_pct }}% · 临界点{{ vcp.pivot_price }} · 距临界点{{ vcp.distance_to_pivot_pct }}% · 最近一次扫描{{ vcp.last_seen }} · 近10日内命中{{ vcp.hit_count }}次{% if vcp.is_breakout %} · 现价已站上临界点{% elif vcp.is_stale %} · 最近未再匹配，形态可能已跌破或失效{% endif %}">
+      <span class="quote-fact-label">VCP</span>
+      <span class="quote-fact-value">{% if vcp.is_breakout %}已突破{% elif vcp.is_stale %}已失效{% else %}候选{% endif %} · {{ vcp.contraction_count }}次收缩{% if vcp.hit_count > 1 %} · ×{{ vcp.hit_count }}{% endif %}</span>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{# 右侧栏「个股」标签的内容：你自己和这只股票有关的信息。按钮沿用现有弹窗（modals.js 按 data 属性统一处理）。 #}
+<div class="quote-stock-details" data-quote-stock-details>
+  <section class="quote-detail-section">
+    <h4>我的</h4>
+    <div class="quote-facts quote-detail-facts">
+      {% set cost = market.position_cost %}{% set qty = market.position_quantity %}
+      {% if cost and qty %}
+      <div class="quote-fact">
+        <span class="quote-fact-label">持仓</span>
+        <span class="quote-fact-value">{{ qty|int }} 股 · 成本 {{ '%.2f'|format(cost) }}{% if fact and fact.close %}{% set pnl = (fact.close / cost - 1) * 100 %} · <b class="{{ 'up' if pnl > 0 else 'down' if pnl < 0 else '' }}">{{ '+' if pnl > 0 else '' }}{{ '%.1f'|format(pnl) }}%</b>{% endif %}</span>
+      </div>
+      {% endif %}
+      <div class="quote-fact">
+        <span class="quote-fact-label">跟踪</span>
+        <span class="quote-fact-value{{ ' is-on' if is_tracked else ' is-muted' }}">{{ '跟踪中' if is_tracked else '未跟踪' }}</span>
+        {% if is_tracked %}
+        <button type="button" class="quote-detail-action" data-quote-untrack-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}">停止跟踪</button>
+        {% else %}
+        <button type="button" class="quote-detail-action" data-quote-track-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}">加入跟踪</button>
+        {% endif %}
+      </div>
+      <div class="quote-fact">
+        <span class="quote-fact-label">计划</span>
+        {% if is_in_plan and plan_item %}
+        <span class="quote-fact-value is-on">{{ plan_item.trade_date[5:] }} · {{ plan_item.planned_action or '已加入' }}</span>
+        <button type="button" class="quote-detail-action" data-quote-plan-detail-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}">查看计划</button>
+        {% else %}
+        <span class="quote-fact-value is-muted">未加入 {{ plan_target_date[5:] if plan_target_date else '' }} 计划</span>
+        <button type="button" class="quote-detail-action" data-quote-daily-plan-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" data-target-date="{{ plan_target_date }}">加入计划</button>
+        {% endif %}
+      </div>
+    </div>
+    {% if is_in_plan and plan_item and (plan_item.trigger_condition or plan_item.invalidation_condition) %}
+    <dl class="quote-detail-plan">
+      {% if plan_item.trigger_condition %}<dt>触发</dt><dd>{{ plan_item.trigger_condition }}</dd>{% endif %}
+      {% if plan_item.invalidation_condition %}<dt>失效</dt><dd>{{ plan_item.invalidation_condition }}</dd>{% endif %}
+    </dl>
+    {% endif %}
+  </section>
+  <section class="quote-detail-section">
+    <h4>最近记录{% if ticker_notes.entries %}<small>{{ ticker_notes.entries|length }} 条</small>{% endif %}</h4>
+    {% for entry in ticker_notes.entries[:3] %}
+    <div class="quote-detail-note">
+      <div class="quote-detail-note-head"><span>{{ entry.trade_date[5:] if entry.trade_date else '' }}</span>{% if entry.label %}<b class="{{ 'up' if entry.side == 'buy' else 'down' if entry.side == 'sell' else '' }}">{{ entry.label }}</b>{% endif %}</div>
+      <p>{{ entry.text }}</p>
+    </div>
+    {% else %}
+    <p class="quote-detail-empty">还没有记录</p>
+    {% endfor %}
+    <div class="quote-detail-buttons">
+      <button type="button" class="quote-detail-action" data-quote-notes-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}">写一条</button>
+      <button type="button" class="quote-detail-action" data-quote-bottom-open="journal">查看全部{% if ticker_notes.entries|length %} {{ ticker_notes.entries|length }} 条{% endif %}</button>
+    </div>
+  </section>
+  {% set events = [] %}
+  {% for event in (dragon_tiger.events if dragon_tiger else []) %}
+    {% set listing = event.listings[0] if event.listings else {} %}
+    {% set net = listing.net_value if listing and listing.net_value is not none else none %}
+    {% set _ = events.append({'date': event.trade_date, 'kind': '龙虎榜', 'text': listing.limit_reason or listing.hot_money_names or '', 'net': net}) %}
+  {% endfor %}
+  {% for event in (anomalies or []) %}
+    {% set item = event['items'][0] if event['items'] else {} %}
+    {% set _ = events.append({'date': event.trade_date, 'kind': '异动', 'text': item.tag_name or item.content or '', 'net': none}) %}
+  {% endfor %}
+  {% if events %}
+  <section class="quote-detail-section">
+    <h4>龙虎榜 / 异动</h4>
+    {% for event in (events|sort(attribute='date', reverse=True))[:3] %}
+    <div class="quote-detail-event">
+      <span class="quote-detail-event-date">{{ event.date[5:] }}</span>
+      <b class="quote-detail-event-kind{{ ' is-dragon' if event.kind == '龙虎榜' else '' }}">{{ event.kind }}</b>
+      <span class="quote-detail-event-text" title="{{ event.text }}">{{ event.text }}</span>
+      {% if event.net is not none %}<span class="quote-detail-event-net {{ 'up' if event.net > 0 else 'down' if event.net < 0 else '' }}">净{{ '买' if event.net >= 0 else '卖' }} {{ '%.2f亿'|format((event.net|abs) / 100000000) if (event.net|abs) >= 100000000 else '%.0f万'|format((event.net|abs) / 10000) }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if has_dossier %}
+  <a class="quote-detail-link" href="/stocks/{{ stock.ticker }}" target="_blank" rel="noopener">个股档案 ↗</a>
+  {% endif %}
+</div>
+<div class="quote-actions">
+  <div class="quote-action-tools" data-quote-action-tools>
+    <button type="button" class="quote-favorite-toggle {{ 'is-active' if is_favorite else '' }}" id="quote-action-tools-trigger" data-quote-favorite-toggle data-ticker="{{ stock.ticker }}" aria-pressed="{{ 'true' if is_favorite else 'false' }}" aria-haspopup="true">
+      <span aria-hidden="true">{{ '★' if is_favorite else '☆' }}</span><span data-quote-favorite-label>{{ '已自选' if is_favorite else '加自选' }}</span><span class="quote-favorite-arrow-zone"><i class="layui-icon layui-icon-down"></i></span>
+    </button>
+    <div hidden>
+      <button type="button" class="quote-research-toggle" data-quote-notes-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" title="记下这只股票的想法、判断或计划，不用先加入跟踪" data-quote-action-item data-quote-action-label="记录{% if ticker_notes.manual_count %} · {{ ticker_notes.manual_count }}{% endif %}" data-quote-action-icon-class="layui-icon-edit">
+        <span>记录{% if ticker_notes.manual_count %} · {{ ticker_notes.manual_count }}{% endif %}</span>
+      </button>
+      {% if is_tracked %}
+      <button type="button" class="quote-research-toggle" data-quote-untrack-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" data-quote-action-item data-quote-action-label="停止跟踪" data-quote-action-icon-class="layui-icon-close">
+        <span>停止跟踪</span>
+      </button>
+      {% else %}
+      <button type="button" class="quote-research-toggle" data-quote-track-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" data-quote-action-item data-quote-action-label="加入跟踪" data-quote-action-icon-class="layui-icon-add-1">
+        <span>加入跟踪</span>
+      </button>
+      {% endif %}
+      {% if has_dossier %}
+      <a href="/stocks/{{ stock.ticker }}" target="_blank" rel="noopener" data-quote-action-item data-quote-action-label="个股档案" data-quote-action-icon-class="layui-icon-file">个股档案</a>
+      {% endif %}
+      {% if is_in_plan %}
+      <button type="button" class="quote-track-toggle is-active" data-quote-plan-detail-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" title="查看 {{ plan_target_date }} 计划详情" data-quote-action-item data-quote-action-label="已加入计划" data-quote-action-icon-class="layui-icon-ok">
+        <span aria-hidden="true">✓</span><span>已加入计划</span>
+      </button>
+      <script type="application/json" data-quote-plan-item>{{ plan_item|tojson }}</script>
+      {% else %}
+      <button type="button" class="quote-research-toggle" data-quote-daily-plan-open data-ticker="{{ stock.ticker }}"
+              data-stock-name="{{ stock.name }}" data-target-date="{{ plan_target_date }}" title="加入 {{ plan_target_date }} 交易计划" data-quote-action-item data-quote-action-label="当日计划" data-quote-action-icon-class="layui-icon-date">
+        <span>加入当日计划</span>
+      </button>
+      {% endif %}
+    </div>
+  </div>
+  <button type="button" class="quote-research-toggle" data-quote-similar-open data-ticker="{{ stock.ticker }}" title="框选一段走势，寻找相似形态的股票">
+    <span>找相似</span>
+  </button>
+  <button type="button" class="quote-research-toggle" data-quote-financials-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" title="查看财务报表与增长指标">
+    <span>财务</span>
+  </button>
+  <script type="application/json" data-quote-thesis-options>{{ thesis_change_options|tojson }}</script>
+  <script type="application/json" data-quote-ticker-notes>{{ ticker_notes.entries|tojson }}</script>
+</div>
+
+{% include "partials/_quote_chart.html" %}
+
+{# 底部面板（第 8 阶段）：财务 / 龙虎榜 / 记录与计划。默认收起只显示标签行；
+   展开状态、当前标签、高度由 quote/bottom-panel.js 记在 localStorage。
+   点带 data-jump-date 的行，K 线跳到那一天。 #}
+{% set dt_events = dragon_tiger.events if dragon_tiger and dragon_tiger.events else [] %}
+{% set journal = {} %}
+{% for plan in (plan_day_markers or []) %}
+  {% set _ = journal.update({plan.date: {'plan': plan, 'entries': []}}) %}
+{% endfor %}
+{% for entry in ticker_notes.entries %}
+  {% set day = entry.trade_date or (entry.created_at[:10] if entry.created_at else '') %}
+  {% if day not in journal %}{% set _ = journal.update({day: {'plan': none, 'entries': []}}) %}{% endif %}
+  {% set _ = journal[day]['entries'].append(entry) %}
+{% endfor %}
+{% set journal_count = (plan_day_markers or [])|length + ticker_notes.entries|length %}
+{% set plan_status_labels = {'watching': '观察中', 'triggered': '条件触发', 'executed': '已执行', 'abandoned': '已放弃'} %}
+<section class="quote-bottom" data-quote-bottom data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}" aria-label="底部面板">
+  <div class="quote-bottom-resize" data-quote-bottom-resize title="拖动调整高度" aria-hidden="true"></div>
+  <div class="quote-bottom-bar" role="tablist" aria-label="底部面板">
+    <button type="button" role="tab" data-quote-bottom-tab="financials" aria-selected="false">财务</button>
+    <button type="button" role="tab" data-quote-bottom-tab="dragon" aria-selected="false">龙虎榜{% if dt_events %}<small>{{ dt_events|length }}</small>{% endif %}</button>
+    <button type="button" role="tab" data-quote-bottom-tab="journal" aria-selected="false">记录与计划{% if journal_count %}<small>{{ journal_count }}</small>{% endif %}</button>
+    <span class="quote-bottom-spacer"></span>
+    <button type="button" class="quote-detail-action quote-bottom-write" data-quote-notes-open data-ticker="{{ stock.ticker }}" data-stock-name="{{ stock.name }}">写一条</button>
+    <button type="button" class="quote-bottom-toggle" data-quote-bottom-toggle aria-label="展开/收起底部面板" title="展开/收起">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  <div class="quote-bottom-body">
+    <div class="quote-bottom-pane" data-quote-bottom-pane="financials" role="tabpanel" hidden>
+      <div class="quote-bottom-financials async-data-region" data-quote-bottom-financials data-financials-src="/quote/{{ stock.ticker }}/financials"></div>
+    </div>
+    <div class="quote-bottom-pane" data-quote-bottom-pane="dragon" role="tabpanel" hidden>
+      {% if dt_events %}
+      <table class="quote-bottom-table">
+        <thead><tr><th>日期</th><th>上榜原因</th><th class="num">净买入</th><th>游资</th><th>机构</th></tr></thead>
+        <tbody>
+          {% for event in dt_events|sort(attribute='trade_date', reverse=True) %}
+          {% for listing in (event.listings or [{}]) %}
+          {% set net = listing.net_value %}
+          <tr data-jump-date="{{ event.trade_date }}" tabindex="0" title="点击在 K 线上定位到 {{ event.trade_date }}">
+            <td class="date">{{ event.trade_date }}{% if listing.range_days and listing.range_days > 1 %}<small>{{ listing.range_days }}日</small>{% endif %}</td>
+            <td>{{ listing.limit_reason or '—' }}</td>
+            <td class="num {{ 'up' if net and net > 0 else 'down' if net and net < 0 else '' }}">{% if net is not none and net is defined %}{{ '+' if net > 0 else '' }}{{ '%.2f亿'|format(net / 100000000) if (net|abs) >= 100000000 else '%.0f万'|format(net / 10000) }}{% else %}—{% endif %}</td>
+            <td>{{ listing.hot_money_names or '—' }}</td>
+            <td>{{ '有' if listing.is_org else '—' }}</td>
+          </tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="quote-detail-empty quote-bottom-empty">这只股票没有龙虎榜记录</p>
+      {% endif %}
+    </div>
+    <div class="quote-bottom-pane" data-quote-bottom-pane="journal" role="tabpanel" hidden>
+      {% if journal %}
+      <ol class="quote-journal">
+        {% for day in journal|sort(reverse=True) %}
+        {% set item = journal[day] %}
+        <li class="quote-journal-day">
+          <button type="button" class="quote-journal-date" data-jump-date="{{ day }}" title="在 K 线上定位到 {{ day }}">{{ day }}</button>
+          <div class="quote-journal-items">
+            {% if item.plan %}
+            {% set plan = item.plan %}
+            <div class="quote-journal-plan">
+              <div class="quote-journal-head"><b>计划</b><span>{{ plan.planned_action or '—' }}</span>{% if plan.theme %}<span class="muted">{{ plan.theme }}</span>{% endif %}{% if plan.status %}<em class="status-{{ plan.status }}">{{ plan_status_labels.get(plan.status, plan.status) }}</em>{% endif %}</div>
+              {% if plan.rationale %}<p><span>理由</span>{{ plan.rationale }}</p>{% endif %}
+              {% if plan.trigger_condition %}<p><span>触发</span>{{ plan.trigger_condition }}</p>{% endif %}
+              {% if plan.invalidation_condition %}<p><span>失效</span>{{ plan.invalidation_condition }}</p>{% endif %}
+            </div>
+            {% endif %}
+            {% for entry in item.entries %}
+            <div class="quote-journal-entry">
+              <div class="quote-journal-head"><b class="{{ 'up' if entry.side == 'buy' else 'down' if entry.side == 'sell' else '' }}">{{ entry.label or '记录' }}</b>{% if entry.occurred_time %}<span class="muted">{{ entry.occurred_time }}</span>{% endif %}</div>
+              <p>{{ entry.text }}</p>
+            </div>
+            {% endfor %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="quote-detail-empty quote-bottom-empty">还没有这只股票的计划和记录。点右上角「写一条」开始记。</p>
+      {% endif %}
+    </div>
+  </div>
+</section>

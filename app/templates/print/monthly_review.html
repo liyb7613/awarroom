@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>月度复盘报告 · {{ month }}</title>
+<style>
+  :root {
+    --ink: #1b2430;
+    --muted: #6b7784;
+    --faint: #94a0ab;
+    --line: #dde3e8;
+    --paper: #ffffff;
+    --panel: #f6f8fa;
+    --accent: #0f5d52;
+    --accent-soft: #e6f1ef;
+    --red: #b8362f;
+    --red-soft: #fbebe9;
+    --green: #1f7a4d;
+    --green-soft: #eaf6ef;
+    --amber: #9a6b12;
+    --amber-soft: #fbf1de;
+    /* This renders on the VPS via headless Chromium, not a real desktop --
+       none of the Apple/Windows names below exist there, so both stacks
+       used to fall through to Chromium's own generic-font substitution.
+       For --sans that happened to land on Alibaba PuHuiTi (confirmed via
+       the actual embedded font names in an exported PDF), which looks
+       fine for CJK text; but --mono landed on that same CJK face too --
+       PuHuiTi only ships one weight file, so every bold number here was
+       also a synthetic/faux bold on top of a face never designed for
+       tabular digits, which is what actually read as "awkward" numbers
+       next to otherwise-nice-looking Chinese text. DejaVu Sans Mono is
+       confirmed installed on the VPS with a real (not synthesized) bold
+       face and proper monospaced digits, named explicitly so it's not
+       left to implicit fallback luck.
+       --sans lists the real OS-native faces FIRST (PingFang SC on macOS)
+       and Alibaba PuHuiTi/Noto Sans CJK SC only as the VPS fallback --
+       PuHuiTi used to be listed first specifically for VPS reliability,
+       but that meant local macOS dev would also pick it over PingFang SC
+       whenever the machine happened to have PuHuiTi installed too (as a
+       real, non-faux-bold font -- so not the faux-bold problem above,
+       just PuHuiTi's own letterforms looking worse than PingFang SC's).
+       CSS font-family fallback already picks whichever listed face
+       actually resolves on the machine it's rendering on, in list order --
+       putting the OS-native names first gets the right answer in both
+       environments without needing to know which one is currently
+       generating the PDF. */
+    --mono: "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Alibaba PuHuiTi", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  /* padding, not 0 -- a bordered box (.stock-card etc.) whose own edge sits
+     EXACTLY on the PDF print engine's content/margin clip boundary gets
+     that border clipped away almost entirely (confirmed live: a border
+     drawn flush to this viewport's own edge rendered on well under 5% of
+     its own length in the exported PDF; a few px of padding here, insetting
+     it off that exact boundary, was the only thing that reliably fixed it,
+     across every card, at pixel level). Only ever needs to be a few px --
+     this is a clip-boundary rounding issue, not a real layout margin. */
+  html, body { margin: 0; padding: 3px; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  body { font-size: 12px; line-height: 1.55; overflow-wrap: break-word; word-break: break-word; }
+  h1, h2, h3 { margin: 0; font-family: var(--sans); }
+  p { margin: 0; }
+  .eyebrow { font: 9px var(--mono); letter-spacing: .16em; color: var(--accent); text-transform: uppercase; }
+
+  .cover { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 2px solid var(--ink); }
+  .cover-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  .cover-title .eyebrow { margin-bottom: 6px; }
+  .cover-title h1 { font-size: 25px; letter-spacing: -.02em; font-weight: 700; white-space: nowrap; }
+  .cover-title .weekday { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .cover-meta { text-align: right; flex: none; }
+  .cover-meta .generated { font: 10px var(--mono); color: var(--faint); }
+  .cover-brand { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 9px; }
+  .cover-brand svg { width: 30px; height: 30px; flex: none; }
+  .cover-brand b { color: var(--ink); font: 700 16px var(--mono); letter-spacing: .13em; }
+
+  section { margin-bottom: 20px; }
+  .section-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 9px; }
+  .section-index {
+    display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 5px;
+    background: var(--ink); color: var(--paper); font: 10px var(--mono); font-weight: 700; flex: none;
+  }
+  .section-head h2 { font-size: 14.5px; font-weight: 700; }
+  .section-head small { color: var(--muted); font-size: 10.5px; }
+
+  /* Fixed N-columns-in-one-row (grid-auto-flow:column), not auto-fit --
+     auto-fit wrapped extra items onto a second, shorter row once columns
+     got too narrow, which just traded "a number wraps mid-digit" for "the
+     strip's own row count looks uneven between the two rows" (both
+     confirmed live, both rejected). A single row that never wraps at all,
+     with a small enough font that even a signed ¥ amount in the hundreds
+     of thousands/low millions ("¥-9,999,999.99", the longest realistic
+     case) still fits one 100px-ish column, is what's actually being asked
+     for here -- not a taller strip, and not an uneven one either. */
+  .stat-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 16px; margin-bottom: 12px; }
+  .stat-strip > div { background: var(--panel); padding: 7px 6px; min-width: 0; }
+  .stat-strip small { display: block; color: var(--muted); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px; white-space: nowrap; }
+  /* body's own global overflow-wrap/word-break: break-word (see html,body
+     further up) would otherwise hard-break a number mid-digit once it
+     doesn't fit, which normal word wrapping never would -- overridden back
+     to normal here for the same reason .episode-table already needs its
+     own override below. Font shrunk from the original 14px specifically
+     to buy back the width auto-fit's wider columns used to provide. */
+  .stat-strip b { display: block; font-size: 10.5px; font-family: var(--mono); white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  .value-up { color: var(--red); }
+  .value-down { color: var(--green); }
+
+  .empty-note { color: var(--faint); font-style: italic; padding: 10px 0; }
+  footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; color: var(--faint); }
+  .footer-brand { display: flex; align-items: center; gap: 7px; }
+  .footer-brand svg { width: 19px; height: 19px; flex: none; }
+  .footer-brand b { font-weight: 400; letter-spacing: .07em; }
+
+  /* ---------- calendar (static, no JS) -- same design as the live
+     /statistics page's own calendar: centered number + a bottom magnitude
+     bar instead of a border/glow effect, aspect-ratio instead of a fixed
+     height so cells stay proportional at whatever width the page ends up,
+     and a distinct tag for a weekday the market was actually closed for
+     (see is_holiday in build_trading_statistics) so it doesn't read as an
+     unexplained blank next to an ordinary quiet trading day. ---------- */
+  .cal-weekdays, .cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-weekdays { margin-bottom: 4px; }
+  .cal-weekdays span { text-align: center; color: var(--muted); font-size: 9px; }
+  .cal-week { margin-bottom: 4px; }
+  .cal-day { position: relative; aspect-ratio: 4 / 3; min-width: 0; padding: 4px 6px 9px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .cal-day.is-empty { border-color: transparent; background: transparent; }
+  .cal-day.is-future { border-style: dashed; opacity: .45; }
+  .cal-day.is-holiday { background: color-mix(in srgb, var(--muted) 10%, var(--panel)); }
+  .cal-day .num { color: var(--muted); font-size: 8.5px; }
+  .cal-holiday-tag { margin-left: 3px; padding: 0 3px; border-radius: 3px; background: var(--line); color: var(--muted); font-size: 7px; font-weight: 600; }
+  .cal-day .pnl { flex: 1; display: flex; align-items: center; justify-content: center; font: 10.5px var(--mono); font-weight: 700; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  .cal-day.up .pnl { color: var(--red); }
+  .cal-day.down .pnl { color: var(--green); }
+  .cal-track { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .cal-track i { display: block; height: 100%; border-radius: 2px; }
+  .cal-day.up .cal-track i { background: var(--red); }
+  .cal-day.down .cal-track i { background: var(--green); }
+
+  /* ---------- 操作评级 / 计划执行 — chip cards, same visual language as
+     the web version's redesign: one accent hue (--accent) scaled by rank
+     for the A-D quality spectrum, distinct hues for the three genuinely
+     different 计划执行 outcomes. ---------- */
+  .grade-adherence { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .chip-group-label { margin: 0 0 6px; color: var(--muted); font-size: 9.5px; }
+  .chip-group-label b { color: var(--ink); font-size: 12px; font-family: var(--mono); }
+  .chip-row { display: flex; gap: 6px; }
+  .chip-card { flex: 1; position: relative; overflow: hidden; padding: 8px 4px 7px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .chip-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--accent); }
+  .chip-card.grade-A::before { opacity: 1; }
+  .chip-card.grade-B::before { opacity: .68; }
+  .chip-card.grade-C::before { opacity: .4; }
+  .chip-card.grade-D::before { opacity: .22; }
+  .chip-card.adherence-planned::before { background: var(--accent); }
+  .chip-card.adherence-valid_improvisation::before { background: var(--amber); }
+  .chip-card.adherence-unplanned::before { background: var(--red); }
+  .chip-tag { display: block; color: var(--muted); font-size: 8.5px; white-space: nowrap; }
+  .chip-card b { display: block; font: 15px var(--mono); font-weight: 700; }
+  .chip-card small { color: var(--muted); font-size: 9px; }
+
+  /* ---------- shared "per-stock card" shell — 个股复盘's chart, episode
+     table, and timeline all sit in one card per ticker under this same
+     header style (lifted from daily_dossier.html's .stock-card). These
+     used to be two separate sections (逐笔交易明细 / 个股跟踪与临时想法)
+     re-grouping the exact same tickers twice, forcing a reader to flip
+     between a stock's trade facts and what they were actually thinking at
+     the time — merged into one card so the K线/回合表 and the timeline
+     underneath it read together. There used to be a THIRD section,
+     核心教训汇总, re-grouping the same tickers yet again — a review's
+     lesson is just its timeline entry's own content (see .lesson-highlight
+     below), so it's highlighted in place in the timeline instead. ---------- */
+  .stock-card { border: 1px solid var(--ink); background: var(--panel); margin-bottom: 12px; border-radius: 6px; overflow: hidden; }
+  .stock-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 7px 11px; background: var(--ink); }
+  .stock-card-head .who b { color: var(--paper); font-size: 12.5px; }
+  .stock-card-head .who small { color: var(--paper); opacity: .65; font: 10px var(--mono); margin-left: 7px; }
+  .stock-card-head .summary { color: var(--paper); opacity: .85; font-size: 10px; white-space: nowrap; }
+  .stock-card-head .summary .value-up { color: #ff9a90; opacity: 1; }
+  .stock-card-head .summary .value-down { color: #8ee6ae; opacity: 1; }
+  .stock-card-body { padding: 9px 11px; background: var(--paper); }
+
+  /* Same minimal subset of app.css's .stock-chart-* rules as
+     daily_dossier.html's own copy -- kept duplicated rather than shared
+     since each print template is still meant to be one self-contained
+     file (see this file's own --sans/--mono comment above for why). */
+  .stock-chart-shell { position: relative; min-width: 0; margin: 0 0 9px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--paper); }
+  .stock-chart-canvas { width: 100%; height: 230px; }
+  .stock-chart-markers { position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; }
+  .stock-chart-marker { position: absolute; width: 12px; height: 16px; display: grid; color: #fff; font: 550 8px var(--mono); transform: translateX(-50%); }
+  .stock-chart-marker[hidden] { display: none; }
+  .stock-chart-marker.point-up { clip-path: polygon(0% 32%, 50% 0%, 100% 32%, 100% 100%, 0% 100%); align-content: end; padding-bottom: 3px; justify-items: center; }
+  .stock-chart-marker.point-down { clip-path: polygon(0% 0%, 100% 0%, 100% 68%, 50% 100%, 0% 68%); align-content: start; padding-top: 3px; justify-items: center; }
+  .stock-chart-marker.marker-buy { background: #ef5350; }
+  .stock-chart-marker.marker-sell { background: #26a69a; }
+  .stock-chart-marker.marker-t { background: #a855f7; }
+  /* A border-radius+border circle at this size gets its sub-pixel position
+     snapped to a coarse, discontinuous grid by Chromium's print pipeline
+     (confirmed via a synthetic sweep test: flat across most of each 1px
+     bucket, hard jump at the boundary) -- unlike a clip-path shape, which
+     the flag/pin marker above already relies on and which responds
+     smoothly to Math.round(x)+0.5. Drawing the dot as two nested
+     clip-path circles (this element = white ring, ::after = colored
+     fill) keeps the same visual but renders through that same
+     print-safe path. */
+  .stock-chart-dot { position: absolute; width: 6px; height: 6px; background: #fff; clip-path: circle(50%); transform: translate(-50%, -50%); }
+  .stock-chart-dot[hidden] { display: none; }
+  .stock-chart-dot::after { content: ""; position: absolute; top: .9px; left: .9px; right: .9px; bottom: .9px; clip-path: circle(50%); }
+  .stock-chart-dot.marker-dot-buy::after { background: #ef5350; }
+  .stock-chart-dot.marker-dot-sell::after { background: #26a69a; }
+  .stock-chart-extreme-marker { position: absolute; transform: translateY(-50%); white-space: nowrap; display: flex; align-items: center; gap: 3px; font: 700 8.5px var(--mono); color: var(--ink); }
+  .stock-chart-extreme-marker[hidden] { display: none; }
+  .stock-chart-extreme-marker::before { content: ""; flex: none; width: 0; height: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent; border-right: 4.5px solid var(--ink); }
+
+  /* body's own overflow-wrap/word-break: break-word (see html,body above)
+     is meant for prose paragraphs -- applied to this table's narrow fixed-
+     width columns, it broke short cell values (dates, prices, the grade
+     pill's short label) onto a second line, inflating every row's height
+     the moment ANY cell in it wrapped. Explicit nowrap here overrides
+     that inherited rule for the whole table, not just one column, so a
+     row's height always reflects one line of text, never more. */
+  table.episode-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 10.5px; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  table.episode-table th { text-align: left; font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 3px 6px; border-bottom: 1px solid var(--ink); }
+  table.episode-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; }
+  table.episode-table tr:last-child td { border-bottom: none; }
+  .pnl-overview-panel { margin-bottom: 4px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .pnl-overview-table { margin-bottom: 0; }
+  /* The header needs its own color, distinct from BOTH zebra tones below
+     it -- sharing a color with whichever stripe sits right under it (they
+     did, both white, before this) reads as the header silently merging
+     into the body instead of standing apart from it. */
+  .pnl-overview-table thead tr { background: var(--line); }
+  .pnl-overview-table thead th:first-child { padding-left: 10px; }
+  .pnl-overview-table tbody tr:nth-child(even) { background: var(--panel); }
+  .pnl-overview-table tbody td:first-child { padding-left: 10px; }
+  .pnl-overview-table .ticker-code { margin-left: 5px; color: var(--muted); font: 9px var(--mono); }
+
+  /* ---------- 个股复盘 card's three sub-blocks (K线图/交易回合/跟踪与
+     想法) need their own clear boundaries -- the chart already has its
+     own bordered shell (.stock-chart-shell above); 交易回合 gets the same
+     tinted-panel treatment to read as the card's other visually distinct,
+     emphasized block (it's the objective P&L record); 跟踪与想法 just
+     gets a top divider + label, secondary in weight since it's the softer
+     "what was I thinking" narrative rather than a hard number. ---------- */
+  .card-block { margin-top: 10px; }
+  .card-block:first-child { margin-top: 0; }
+  .block-label { margin: 0 0 5px; color: var(--muted); font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .episode-block { padding: 8px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .timeline-block { padding-top: 10px; border-top: 1px solid var(--line); }
+
+  /* ---------- timeline (static CSS reproduction of a minimal timeline
+     component — lifted from daily_dossier.html's own .timeline) ---------- */
+  .timeline { border-left: 2px solid var(--line); margin-left: 4px; padding-left: 14px; display: grid; gap: 9px; }
+  .timeline-row { position: relative; }
+  /* One heading per day; rows under it keep only their time of writing. */
+  .timeline-day { position: relative; margin: 4px 0 -3px; font: 700 9.5px var(--mono); color: var(--ink); }
+  .timeline-day:first-child { margin-top: 0; }
+  .timeline-day::before { content: ""; position: absolute; left: -19px; top: 2px; width: 9px; height: 9px; border-radius: 2px; background: var(--ink); }
+  .timeline-row::before { content: ""; position: absolute; left: -18px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .timeline-row.tone-buy::before { background: var(--red); }
+  .timeline-row.tone-sell::before { background: var(--green); }
+  .timeline-row.tone-mixed::before { background: var(--amber); }
+  .timeline-row.tone-abandon::before { background: var(--muted); }
+  .timeline-row .t-head { display: flex; align-items: baseline; gap: 7px; margin-bottom: 2px; }
+  .timeline-row time { font: 9.5px var(--mono); color: var(--muted); }
+  .timeline-row time small { margin-left: 4px; font-size: 9px; }
+  .timeline-row .kind { font-size: 9px; color: var(--accent); font-weight: 700; }
+  .timeline-row p { color: var(--ink); white-space: pre-wrap; }
+  .timeline-row .t-earlier { margin: 4px 0 0; padding-left: 7px; border-left: 2px solid var(--line); color: var(--muted); font-size: 9px; line-height: 1.5; white-space: pre-wrap; }
+  .timeline-row .t-earlier b { color: var(--muted); font-weight: 600; }
+  .review-grade { margin-left: auto; color: var(--muted); font-size: 9px; }
+  .action-pill { font-size: 9px; padding: 1px 7px; border-radius: 99px; font-weight: 700; }
+  .action-pill.action-buy { background: var(--red-soft); color: var(--red); }
+  .action-pill.action-sell { background: var(--green-soft); color: var(--green); }
+  .action-pill.action-mixed { background: var(--amber-soft); color: var(--amber); }
+  .lesson-highlight { margin-top: 3px; padding: 6px 9px; background: var(--accent-soft); border-radius: 6px; }
+  .lesson-highlight > span { display: block; font-size: 9px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
+  .lesson-highlight > p { color: var(--ink); white-space: pre-wrap; }
+  /* Same tinted-box treatment as .lesson-highlight (so 复盘 detail reads as
+     one clear, organized panel instead of loose lines of text), but its
+     own neutral background -- keeps 核心教训 as the one visually
+     "headline" highlight, this is its supporting detail underneath. Field
+     rows reuse daily_dossier.html's own .field-row label/value grid for
+     the same aligned, scannable layout across both PDFs. */
+  .review-detail { margin-top: 4px; padding: 6px 9px 2px; background: var(--panel); border-radius: 6px; }
+  .review-detail .field-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .review-detail .field-row:last-child { border-bottom: none; }
+  .review-detail .field-label { font-size: 9px; color: var(--muted); font-weight: 700; }
+  .review-detail .field-value { color: var(--ink); font-size: 9.5px; white-space: pre-wrap; }
+  .review-detail .field-value.positive { color: var(--green); }
+  .review-detail .field-value.negative { color: var(--red); }
+
+</style>
+</head>
+<body>
+{% macro pnl_summary(total_pnl, pnl_pct, currency='') -%}
+<span class="{{ 'value-up' if total_pnl > 0 else 'value-down' if total_pnl < 0 else '' }}">{{ currency }}{{ total_pnl|money(signed=True) }}{% if pnl_pct is not none %} · {{ '+' if pnl_pct > 0 else '' }}{{ '%.1f%%'|format(pnl_pct) }}{% endif %}</span>
+{%- endmacro %}
+
+{# A 操作复盘 (review) has its own richer field set beyond process_grade/
+   plan_adherence (already shown in the t-head) and lesson (already
+   highlighted) -- 买点评价/卖点评价/仓位与风险/做对了什么/需要改进, same
+   fields the daily PDF's own 当日成交与个股复盘 section already shows.
+   Shared here since a review can render either as its own top-level
+   timeline entry (kind == 'review') or folded into an intraday anchor's
+   entry.review (see merge_ticker_timeline_intraday) -- same fields either
+   way, only whichever ones were actually filled in show up. #}
+{% macro review_fields(review) -%}
+{% if review.entry_assessment or review.exit_assessment or review.risk_assessment or review.detail or review.risk %}
+<div class="review-detail">
+  {% if review.entry_assessment %}<div class="field-row"><span class="field-label">买点评价</span><span class="field-value">{{ review.entry_assessment }}</span></div>{% endif %}
+  {% if review.exit_assessment %}<div class="field-row"><span class="field-label">卖点评价</span><span class="field-value">{{ review.exit_assessment }}</span></div>{% endif %}
+  {% if review.risk_assessment %}<div class="field-row"><span class="field-label">仓位与风险</span><span class="field-value">{{ review.risk_assessment }}</span></div>{% endif %}
+  {% if review.detail %}<div class="field-row"><span class="field-label">做对了什么</span><span class="field-value positive">{{ review.detail }}</span></div>{% endif %}
+  {% if review.risk %}<div class="field-row"><span class="field-label">需要改进</span><span class="field-value negative">{{ review.risk }}</span></div>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# Shared by both the A股 and 美股 loops in 个股复盘 (section 05) -- the two
+   only ever differ in the ticker suffix and the currency symbol on money
+   figures (see build_monthly_review_context: a US group's chart_history/
+   chart_executions are always [] and its timeline_entries are built from
+   us_stock_trades/daily_stock_reviews directly instead of get_timeline, but
+   both land in the exact same shape this macro expects). #}
+{% macro stock_card(group, currency='', market_label='') -%}
+<div class="stock-card">
+  <div class="stock-card-head">
+    <span class="who"><b>{{ group.stock_name }}</b><small>{{ group.ticker }}{% if market_label %} · {{ market_label }}{% endif %}</small></span>
+    <span class="summary">{{ group.completed_count }} 回合 · 胜率 {{ '%.0f%%'|format(group.win_rate) }} · 平均持仓 {{ '%.1f'|format(group.avg_holding_days) }} 天{% if group.timeline_entries %} · {{ group.timeline_entries|length }} 条记录{% endif %} · 累计
+      {{ pnl_summary(group.total_pnl, group.pnl_pct, currency) }}
+    </span>
+  </div>
+  <div class="stock-card-body">
+    {% if group.chart_history %}
+    <div class="stock-chart-shell" data-stock-chart data-stock-window-current="{{ group.chart_window }}" data-stock-chart-lock-zoom data-stock-chart-top-margin="0.12" data-stock-chart-font-size="9" data-stock-chart-hide-logo>
+      <script type="application/json" data-stock-chart-data>{{ group.chart_history|tojson }}</script>
+      <script type="application/json" data-stock-chart-executions>{{ group.chart_executions|tojson }}</script>
+      <div class="stock-chart-canvas" data-stock-chart-canvas></div>
+      <div class="stock-chart-markers" data-stock-chart-markers></div>
+    </div>
+    {% endif %}
+    <div class="card-block episode-block">
+      <table class="episode-table">
+        <thead><tr>
+          <th style="width:12%">开仓日</th><th style="width:12%">平仓日</th><th style="width:9%">持仓天数</th>
+          <th style="width:10%">买入价</th><th style="width:10%">卖出价</th><th style="width:14%">买入金额</th>
+          <th style="width:16%">盈亏</th><th style="width:17%">盈亏%</th>
+        </tr></thead>
+        <tbody>
+          {% for round in group.episodes %}
+          <tr>
+            <td>{{ round.open_date }}</td>
+            <td>{{ round.close_date }}</td>
+            <td>{{ round.holding_days }} 天</td>
+            <td>{{ '%.3f'|format(round.buy_vwap) if round.buy_vwap is not none else '—' }}</td>
+            <td>{{ '%.3f'|format(round.sell_vwap) if round.sell_vwap is not none else '—' }}</td>
+            <td>{{ currency }}{{ round.buy_amount|money if round.buy_amount is not none else '—' }}</td>
+            <td class="{{ 'value-up' if round.pnl > 0 else 'value-down' if round.pnl < 0 else '' }}">{{ currency }}{{ round.pnl|money(signed=True) }}</td>
+            <td class="{{ 'value-up' if round.pnl_pct and round.pnl_pct > 0 else 'value-down' if round.pnl_pct and round.pnl_pct < 0 else '' }}">{{ '+' if round.pnl_pct and round.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(round.pnl_pct) if round.pnl_pct is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if group.timeline_entries %}
+    <div class="card-block timeline-block">
+      <p class="block-label">跟踪与想法</p>
+      <div class="timeline">
+        {% for day in group.timeline_days %}
+        <p class="timeline-day">{{ day.date }}</p>
+        {% for entry in day['items'] %}
+        <div class="timeline-row{% if entry.dot_tone %} tone-{{ entry.dot_tone }}{% endif %}">
+          <div class="t-head">{% if entry.time_label|length > 10 %}<time>{% if entry.time_label[:10] != entry.date %}记录于 {{ entry.time_label[5:] }}{% else %}{{ entry.time_label[11:] }}{% endif %}</time>{% endif %}<span class="kind">{{ entry.kind_label }}</span>{% if entry.action_label %}<span class="action-pill action-{{ entry.action_class }}">{{ entry.action_label }}</span>{% endif %}<b class="{{ 'value-up' if entry.title == '买入' else 'value-down' if entry.title == '卖出' else '' }}">{{ entry.title }}</b>{% if entry.review %}<span class="review-grade">{{ entry.review.title }}</span>{% endif %}</div>
+          {% if entry.content %}
+            {% if entry.kind == 'review' %}
+            <div class="lesson-highlight"><span>核心教训</span><p>{{ entry.content }}</p></div>
+            {% else %}<p>{{ entry.content }}</p>{% endif %}
+          {% endif %}
+          {% if entry.kind == 'intraday' %}{% if entry.tags %}<p class="t-earlier"><b>标签：</b>{{ entry.tags }}</p>{% endif %}{% if entry.detail %}<p class="t-earlier"><b>下一步信号：</b>{{ entry.detail }}</p>{% endif %}{% if entry.risk %}<p class="t-earlier"><b>风险：</b>{{ entry.risk }}</p>{% endif %}{% endif %}
+          {% if entry.kind == 'review' %}{{ review_fields(entry) }}{% endif %}
+          {% for note in entry.related_notes or [] %}<p class="t-earlier"><b>{% if note.time_label|length > 10 %}{% if note.time_label[:10] != entry.date %}{{ note.time_label[5:] }}{% else %}{{ note.time_label[11:] }}{% endif %}{% endif %} {{ note.title }}：</b>{{ note.content }}</p>{% endfor %}
+          {% if entry.review and entry.review.content %}<div class="lesson-highlight"><span>核心教训</span><p>{{ entry.review.content }}</p></div>{% endif %}
+          {% if entry.review %}{{ review_fields(entry.review) }}{% endif %}
+        </div>
+        {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+  <div class="cover">
+    <div class="cover-top">
+      <div class="cover-title">
+        <p class="eyebrow">MONTHLY TRADING REVIEW</p>
+        <h1>月度复盘报告 · {{ month }}</h1>
+        <p class="weekday">{{ from_date }} 至 {{ to_date }}</p>
+      </div>
+      <div class="cover-meta">
+        <p class="cover-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32,32 C32,20 14,20 14,32 C14,44 32,44 32,32 Z" fill="none" stroke="#ff5d68" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M32,32 C32,20 50,20 50,32 C50,44 32,44 32,32 Z" fill="none" stroke="#43c58a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="2.6" fill="#ffffff"/></svg><b>A · WAR ROOM</b></p>
+        <p class="generated">GENERATED {{ generated_at }}</p>
+      </div>
+    </div>
+    <div class="stat-strip">
+      <div><small>完成回合</small><b>{{ stats.completed_count }}</b></div>
+      <div><small>胜率</small><b>{{ '%.1f%%'|format(stats.win_rate) if stats.win_rate is not none else '--' }}</b></div>
+      <div><small>盈亏比</small><b>{{ '%.2f'|format(stats.profit_factor) if stats.profit_factor is not none else '--' }}</b></div>
+      <div><small>期望值</small><b class="{{ 'value-up' if stats.expectancy and stats.expectancy > 0 else 'value-down' if stats.expectancy and stats.expectancy < 0 else '' }}">{{ stats.expectancy|money(signed=True) if stats.expectancy is not none else '--' }}</b></div>
+      <div><small>已实现总盈亏</small>
+        <b class="{{ 'value-up' if stats.total_pnl > 0 else 'value-down' if stats.total_pnl < 0 else '' }}">{{ stats.total_pnl|money(signed=True) }}</b>
+      </div>
+      <div><small>最大回撤</small><b class="value-down">¥{{ stats.max_drawdown|money }}</b></div>
+      <div><small>手续费合计</small><b>¥{{ stats.total_fees|money }}</b></div>
+    </div>
+    <!-- Own row, not appended into the strip above: that one is already
+         sized (see its own comment) so 7 columns of "¥-9,999,999.99"-width
+         numbers fit without wrapping on a fixed print-page width -- cramming
+         3 more columns into the same row shrank every column enough that
+         these percentage pairs' own "+12.8% / -10.2%"-width text started
+         genuinely clipping under a neighboring cell's opaque background,
+         not just looking tight. A second full-width strip keeps each of
+         these 3 a comfortable ~1/3-page column instead. -->
+    <div class="stat-strip">
+      <div><small>盈利/亏损收益率</small><b>{{ '%+.1f%%'|format(stats.avg_win_pct) if stats.avg_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(stats.avg_loss_pct) if stats.avg_loss_pct is not none else '--' }}</b></div>
+      <div><small>单笔最大收益率/亏损率</small><b>{{ '%+.1f%%'|format(stats.max_win_pct) if stats.max_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(stats.max_loss_pct) if stats.max_loss_pct is not none else '--' }}</b></div>
+      <div><small>盈利/亏损持仓天数</small><b>{{ '%.1f'|format(stats.avg_holding_days_win) if stats.avg_holding_days_win is not none else '--' }} / {{ '%.1f'|format(stats.avg_holding_days_loss) if stats.avg_holding_days_loss is not none else '--' }}</b></div>
+    </div>
+  </div>
+
+  <section aria-label="时间维度">
+    <div class="section-head"><span class="section-index">01</span><h2>时间维度</h2><small>{{ month }} 每日已实现盈亏</small></div>
+    {% if stats.daily %}
+    <div class="cal-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    {% for week in stats.daily.weeks %}
+    <div class="cal-week">
+      {% for day in week %}
+      {% if day %}
+      <div class="cal-day {{ 'is-future' if day.is_future else 'is-holiday' if day.is_holiday else 'up' if day.realized_pnl > 0 else 'down' if day.realized_pnl < 0 else '' }}">
+        <span class="num">{{ day.day }}{% if day.is_holiday %}<i class="cal-holiday-tag">休</i>{% endif %}</span>
+        {% if day.trade_count %}<span class="pnl">{{ day.realized_pnl|money(decimals=0, signed=True) }}</span>{% endif %}
+        <span class="cal-track"><i style="width:calc({{ day.intensity }} * 100%)"></i></span>
+      </div>
+      {% else %}<div class="cal-day is-empty"></div>{% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% else %}<p class="empty-note">这个月没有卖出记录。</p>{% endif %}
+  </section>
+
+  <section aria-label="权益曲线">
+    <div class="section-head"><span class="section-index">02</span><h2>权益曲线</h2><small>按回合清仓顺序，累计已实现盈亏</small></div>
+    {% if equity_svg.points %}
+    <svg viewBox="0 0 {{ equity_svg.width }} {{ equity_svg.height }}" width="100%" height="{{ equity_svg.height }}">
+      {% for tick in equity_svg.y_ticks %}
+      <line x1="{{ equity_svg.plot_left }}" y1="{{ tick.y }}" x2="{{ equity_svg.plot_right }}" y2="{{ tick.y }}" stroke="#dde3e8" stroke-width="1"/>
+      <text x="{{ equity_svg.plot_left - 6 }}" y="{{ tick.y + 3 }}" text-anchor="end" font-size="9" fill="#6b7784" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">{{ tick.label }}</text>
+      {% endfor %}
+      {% for tick in equity_svg.x_ticks %}
+      <text x="{{ tick.x }}" y="{{ equity_svg.height - 4 }}" text-anchor="middle" font-size="9" fill="#6b7784" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">{{ tick.label }}</text>
+      {% endfor %}
+      <polygon points="{{ equity_svg.area_points }}" fill="{{ equity_svg.fill }}" stroke="none"/>
+      <polyline points="{{ equity_svg.points }}" fill="none" stroke="{{ equity_svg.color }}" stroke-width="2"/>
+      {% for m in equity_svg.markers %}
+      <circle cx="{{ m.x }}" cy="{{ m.y }}" r="2" fill="{{ equity_svg.color }}"/>
+      {% endfor %}
+      <circle cx="{{ equity_svg.last.x }}" cy="{{ equity_svg.last.y }}" r="3.2" fill="{{ equity_svg.color }}" stroke="#ffffff" stroke-width="1"/>
+      <text x="{{ equity_svg.last.x - 5 }}" y="{{ equity_svg.last.label_y }}" text-anchor="end" font-size="10.5" font-weight="700" fill="{{ equity_svg.color }}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">{{ equity_svg.last.label }}</text>
+    </svg>
+    {% else %}<p class="empty-note">这个月没有已完成的回合。</p>{% endif %}
+  </section>
+
+  <section aria-label="操作评级与计划执行">
+    <div class="section-head"><span class="section-index">03</span><h2>操作评级与计划执行</h2><small>{{ stats.review_stats.total }} 条复盘 · 完成率 {{ '%.0f%%'|format(stats.review_stats.completed_count / stats.review_stats.total * 100) if stats.review_stats.total else 0 }} · 平均评级 {{ '%.1f/4'|format(stats.review_stats.avg_grade) if stats.review_stats.avg_grade is not none else '--' }}</small></div>
+    {% if stats.review_stats.total %}
+    <div class="grade-adherence">
+      <div>
+        <p class="chip-group-label">操作评级分布 · 共 <b>{{ stats.review_stats.total }}</b> 条</p>
+        <div class="chip-row">
+          {% for grade in ['A', 'B', 'C', 'D'] %}
+          {% set count = stats.review_stats.grade_counts[grade] %}
+          <div class="chip-card grade-{{ grade }}">
+            <span class="chip-tag">{{ grade }}</span>
+            <b>{{ count }}</b>
+            <small>{{ '%.0f%%'|format(count / stats.review_stats.total * 100) if stats.review_stats.total else 0 }}</small>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        {% if stats.review_stats.adherence_total %}
+        <p class="chip-group-label">计划执行占比 · 共 <b>{{ stats.review_stats.adherence_total }}</b> 条{{ '（另有 %d 条未评价）'|format(stats.review_stats.total - stats.review_stats.adherence_total) if stats.review_stats.total > stats.review_stats.adherence_total else '' }}</p>
+        <div class="chip-row">
+          {% for key, label in [('planned', '按计划执行'), ('valid_improvisation', '合理临时决策'), ('unplanned', '计划外操作')] %}
+          {% set count = stats.review_stats.adherence_counts[key] %}
+          <div class="chip-card adherence-{{ key }}">
+            <span class="chip-tag">{{ label }}</span>
+            <b>{{ count }}</b>
+            <small>{{ '%.0f%%'|format(count / stats.review_stats.adherence_total * 100) if stats.review_stats.adherence_total else 0 }}</small>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p class="empty-note">还没有填写计划执行评价。</p>{% endif %}
+      </div>
+    </div>
+    {% else %}<p class="empty-note">这个月没有保存过个股复盘。</p>{% endif %}
+  </section>
+
+  <section aria-label="个股盈亏一览">
+    <div class="section-head"><span class="section-index">04</span><h2>个股盈亏一览</h2><small>{{ stats.distinct_tickers }} 只股票 · 按累计盈亏排序</small></div>
+    {% if stats.by_ticker %}
+    <div class="pnl-overview-panel">
+    <table class="episode-table pnl-overview-table">
+      <thead><tr>
+        <th style="width:35%">股票</th><th style="width:12%">回合数</th><th style="width:13%">胜率</th>
+        <th style="width:22%">累计盈亏</th><th style="width:18%">盈亏%</th>
+      </tr></thead>
+      <tbody>
+        {% for group in stats.by_ticker %}
+        <tr>
+          <td>{{ group.stock_name }}<span class="ticker-code">{{ group.ticker }}</span></td>
+          <td>{{ group.completed_count }}</td>
+          <td>{{ '%.0f%%'|format(group.win_rate) }}</td>
+          <td class="{{ 'value-up' if group.total_pnl > 0 else 'value-down' if group.total_pnl < 0 else '' }}">{{ group.total_pnl|money(signed=True) }}</td>
+          <td class="{{ 'value-up' if group.pnl_pct and group.pnl_pct > 0 else 'value-down' if group.pnl_pct and group.pnl_pct < 0 else '' }}">{{ '+' if group.pnl_pct and group.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(group.pnl_pct) if group.pnl_pct is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="empty-note">这个月没有已完成的回合。</p>{% endif %}
+  </section>
+
+  <section aria-label="个股复盘">
+    <div class="section-head"><span class="section-index">05</span><h2>个股复盘</h2><small>{{ stats.distinct_tickers }} 只股票 · {{ stats.completed_count }} 个完成回合 · 含个股跟踪/计划/盘中记录/复盘{{ ' · 其中 %d 条核心教训'|format(lesson_count) if lesson_count else '' }}</small></div>
+    {% if stats.by_ticker %}
+    {% for group in stats.by_ticker %}{{ stock_card(group) }}{% endfor %}
+    {% else %}<p class="empty-note">这个月没有已完成的回合。</p>{% endif %}
+  </section>
+
+  {# --- 以上全部是A股内容 (01-05)；以下 06-07 是美股内容，整体放在A股所有
+     章节之后，自成一段，不与A股章节交叉排列 --- #}
+  {% if stats.us_stock_enabled %}
+  {% set us = stats.us_stats %}
+  <section aria-label="个股盈亏一览（美股）">
+    <div class="section-head"><span class="section-index">06</span><h2>个股盈亏一览（美股）</h2><small>{{ us.distinct_tickers if us else 0 }} 只股票 · 按累计盈亏排序 · 独立美元统计，不与上方人民币数字合并</small></div>
+    {% if us and us.completed_count %}
+    <div class="stat-strip">
+      <div><small>完成回合</small><b>{{ us.completed_count }}</b></div>
+      <div><small>胜率</small><b>{{ '%.1f%%'|format(us.win_rate) if us.win_rate is not none else '--' }}</b></div>
+      <div><small>盈亏比</small><b>{{ '%.2f'|format(us.profit_factor) if us.profit_factor is not none else '--' }}</b></div>
+      <div><small>期望值</small><b class="{{ 'value-up' if us.expectancy and us.expectancy > 0 else 'value-down' if us.expectancy and us.expectancy < 0 else '' }}">{{ '$' ~ us.expectancy|money(signed=True) if us.expectancy is not none else '--' }}</b></div>
+      <div><small>已实现总盈亏</small><b class="{{ 'value-up' if us.total_pnl > 0 else 'value-down' if us.total_pnl < 0 else '' }}">${{ us.total_pnl|money(signed=True) }}</b></div>
+      <div><small>手续费合计</small><b>${{ us.total_fees|money }}</b></div>
+    </div>
+    <div class="stat-strip">
+      <div><small>盈利/亏损回合均值</small><b>{{ '$' ~ us.avg_win|money(signed=True) if us.avg_win is not none else '--' }} / {{ '$' ~ us.avg_loss|money if us.avg_loss is not none else '--' }}</b></div>
+      <div><small>盈利/亏损收益率</small><b>{{ '%+.1f%%'|format(us.avg_win_pct) if us.avg_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(us.avg_loss_pct) if us.avg_loss_pct is not none else '--' }}</b></div>
+      <div><small>单笔最大收益率/亏损率</small><b>{{ '%+.1f%%'|format(us.max_win_pct) if us.max_win_pct is not none else '--' }} / {{ '%+.1f%%'|format(us.max_loss_pct) if us.max_loss_pct is not none else '--' }}</b></div>
+      <div><small>盈利/亏损持仓天数</small><b>{{ '%.1f'|format(us.avg_holding_days_win) if us.avg_holding_days_win is not none else '--' }} / {{ '%.1f'|format(us.avg_holding_days_loss) if us.avg_holding_days_loss is not none else '--' }}</b></div>
+    </div>
+    <div class="pnl-overview-panel">
+    <table class="episode-table pnl-overview-table">
+      <thead><tr>
+        <th style="width:35%">股票</th><th style="width:12%">回合数</th><th style="width:13%">胜率</th>
+        <th style="width:22%">累计盈亏</th><th style="width:18%">盈亏%</th>
+      </tr></thead>
+      <tbody>
+        {% for group in us.by_ticker %}
+        <tr>
+          <td>{{ group.stock_name }}<span class="ticker-code">{{ group.ticker }} · US</span></td>
+          <td>{{ group.completed_count }}</td>
+          <td>{{ '%.0f%%'|format(group.win_rate) }}</td>
+          <td class="{{ 'value-up' if group.total_pnl > 0 else 'value-down' if group.total_pnl < 0 else '' }}">${{ group.total_pnl|money(signed=True) }}</td>
+          <td class="{{ 'value-up' if group.pnl_pct and group.pnl_pct > 0 else 'value-down' if group.pnl_pct and group.pnl_pct < 0 else '' }}">{{ '+' if group.pnl_pct and group.pnl_pct > 0 else '' }}{{ '%.1f%%'|format(group.pnl_pct) if group.pnl_pct is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="empty-note">这个月没有已完成的美股回合。</p>{% endif %}
+  </section>
+
+  <section aria-label="个股复盘（美股）">
+    <div class="section-head"><span class="section-index">07</span><h2>个股复盘（美股）</h2><small>{{ us.distinct_tickers if us else 0 }} 只股票 · {{ us.completed_count if us else 0 }} 个完成回合 · 含成交记录/操作复盘</small></div>
+    {% if us and us.by_ticker %}
+    {% for group in us.by_ticker %}{{ stock_card(group, '$', 'US') }}{% endfor %}
+    {% else %}<p class="empty-note">这个月没有已完成的美股回合。</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <footer>
+    <span class="footer-brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32,32 C32,20 14,20 14,32 C14,44 32,44 32,32 Z" fill="none" stroke="#ff5d68" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M32,32 C32,20 50,20 50,32 C50,44 32,44 32,32 Z" fill="none" stroke="#43c58a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="2.6" fill="#ffffff"/></svg>
+      <b>A · WAR ROOM</b><span>月度复盘报告 · {{ month }}</span>
+    </span>
+    <span>仅供个人复盘研究 · 非投资建议</span>
+  </footer>
+
+<script src="vendor/lightweight-charts/lightweight-charts.standalone.production.js"></script>
+<script type="module" src="js/print/print-charts.js"></script>
+</body>
+</html>

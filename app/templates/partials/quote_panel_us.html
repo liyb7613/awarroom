@@ -1,0 +1,45 @@
+{# 专业看盘 · 美股面板：日线来自 Alpaca（拆股复权），成交标记来自 IBKR 同步的美股账本。
+   A股专有的题材、估值、计划、龙虎榜、异动、VCP 都不出现。 #}
+<div class="quote-heading">
+  <div class="quote-card-head">
+    <div class="quote-identity" title="{{ stock.full_name }}"><h1>{{ stock.name }}</h1><span class="quote-code" data-ticker="{{ stock.ticker }}">{{ stock.ticker }}{% if stock.exchange %} · {{ stock.exchange }}{% endif %}</span></div>
+    {% if fact %}
+    <button type="button" class="quote-refresh-toggle" data-quote-refresh data-ticker="{{ stock.ticker }}" title="重新读取最新可取的数据（约 15 分钟前）">
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    {% endif %}
+  </div>
+  {% if fact %}
+  {% set dir = 'up' if fact.change_pct and fact.change_pct > 0 else 'down' if fact.change_pct and fact.change_pct < 0 else '' %}
+  <div class="quote-price">
+    <b class="{{ dir }}">{{ '%.2f'|format(fact.close) }}</b>
+    <span class="{{ dir }}">{{ '+' if fact.change_pct and fact.change_pct > 0 else '' }}{{ '%.2f'|format(fact.change_pct or 0) }}%</span>
+    <small title="美东时间">{{ fact.as_of_label or (fact.trade_date[5:] ~ ' 收盘') }}</small>
+  </div>
+  {% else %}
+  <div class="quote-price"><small>暂时取不到这只股票的日线</small></div>
+  {% endif %}
+  {% if us_position %}
+  <div class="quote-facts">
+    <div class="quote-fact" title="IBKR 同步的美股账本：持仓 {{ us_position.quantity }} 股，成本 $ {{ us_position.average_cost|money(4) }}">
+      <span class="quote-fact-label">持仓</span>
+      <span class="quote-fact-value">{{ ('%.2f'|format(us_position.quantity|float)).rstrip('0').rstrip('.') }} 股 · 成本 {{ us_position.average_cost|money(2) }}</span>
+    </div>
+  </div>
+  {% endif %}
+</div>
+<div class="quote-stock-details" data-quote-stock-details>
+  {% if not us_position %}<p class="quote-detail-empty">没有这只美股的持仓记录</p>{% endif %}
+</div>
+<div class="quote-actions">
+  <div class="quote-action-tools">
+    <button type="button" class="quote-favorite-toggle quote-us-favorite {{ 'is-active' if is_favorite else '' }}" data-quote-us-favorite data-ticker="{{ stock.ticker }}" aria-pressed="{{ 'true' if is_favorite else 'false' }}">
+      <span aria-hidden="true">{{ '★' if is_favorite else '☆' }}</span><span>{{ '已自选' if is_favorite else '加自选' }}</span>
+    </button>
+  </div>
+  <button type="button" class="quote-research-toggle" data-quote-similar-open data-ticker="{{ stock.ticker }}" title="框选一段走势，寻找相似形态的美股">
+    <span>找相似</span>
+  </button>
+</div>
+
+{% include "partials/_quote_chart.html" %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}个股跟踪 · A 股复盘控制台{% endblock %}
+
+{% block page %}
+<header class="topbar research-topbar">
+  <div class="console-title"><span class="console-mark">S</span><div><h1>个股跟踪</h1><p class="console-subtitle">从发现、观察、计划、持仓到退出，保留完整判断轨迹</p></div></div>
+  <details class="research-add-tool">
+    <summary><span>＋</span><b>加入跟踪池</b><small>建立长期个股档案</small></summary>
+    <form method="post" action="/stocks" class="research-add-form">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <label class="stock-picker wide" data-stock-picker data-required>
+        <span>股票</span>
+        <input type="text" data-stock-picker-input placeholder="代码 / 名称 / 拼音缩写" autocomplete="off">
+        <div class="stock-picker-results" data-stock-picker-results hidden></div>
+        <input type="hidden" name="stock_name" data-stock-picker-name>
+        <input type="hidden" name="ticker" data-stock-picker-ticker>
+      </label>
+      <label><span>所属题材</span><input name="theme" maxlength="80" placeholder="固态电池、锂电池"></label>
+      <label><span>开始关注日期</span><input type="date" name="followed_date" value="{{ today_date }}" required></label>
+      <label class="wide"><span>最初关注逻辑</span><textarea name="initial_thesis" rows="2" maxlength="2000" placeholder="为什么值得持续跟踪"></textarea></label>
+      <label class="wide"><span>本次开始跟踪的原因</span><textarea name="start_reason" rows="2" maxlength="600" required placeholder="发现了什么变化，为什么现在加入跟踪池"></textarea></label>
+      <button class="primary-button" type="submit">建立个股档案</button>
+    </form>
+  </details>
+</header>
+
+<section class="today-body stock-pool-body">
+  {% if stock_message %}<div class="feedback-message success">{{ stock_message }}</div>{% endif %}
+  {% if stock_error %}<div class="feedback-message error" role="alert">{{ stock_error }}</div>{% endif %}
+
+  <section class="research-metrics" aria-label="跟踪池摘要">
+    <article><small>跟踪中</small><b>{{ metrics.active }}</b><span>当前跟踪</span></article>
+    <article><small>重点</small><b>{{ metrics.focused }}</b><span>重点关注</span></article>
+    <article><small>计划中</small><b>{{ metrics.planned }}</b><span>当前计划</span></article>
+    <article><small>持仓</small><b>{{ metrics.holding }}</b><span>当前持仓</span></article>
+    <article><small>已归档</small><b>{{ metrics.archived }}</b><span>历史归档</span></article>
+  </section>
+
+  <div id="stock-pool-content" class="async-data-region stock-pool-data-region"
+       data-async-src="/stocks/content?status={{ status_filter }}&q={{ query|urlencode }}" aria-live="polite" aria-busy="true">
+    <div class="async-region-loader" role="status"><span class="loader-spinner" aria-hidden="true"></span><b>正在读取跟踪池行情</b><small>页面已经打开，本地收盘、量能和均线载入后会自动显示</small></div>
+  </div>
+</section>
+{% endblock %}

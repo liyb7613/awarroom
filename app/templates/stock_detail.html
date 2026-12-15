@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "partials/_quote_link.html" as ql with context %}
+
+{% block title %}{{ stock.stock_name }} · 个股档案{% endblock %}
+
+{% block page %}
+<header class="topbar research-detail-topbar">
+  <div class="console-title"><span class="console-mark">{{ stock.market[0] }}</span><div><p class="eyebrow">个股档案 · {{ stock.thscode }}</p><h1><a class="quote-row-link" href="{{ ql.quote_href(stock.ticker, '个股观察') }}" title="在专业看盘中查看 {{ stock.stock_name }} 的 K 线">{{ stock.stock_name }} <small>{{ stock.ticker }}</small></a></h1><p class="console-subtitle">首次关注 {{ stock.first_followed_date }} · {{ stock.cycle_count }} 个跟踪周期 · {{ stock.observation_count }} 条每日观察</p></div></div>
+  <div class="research-detail-actions"><button class="privacy-toggle" type="button" data-privacy-toggle aria-pressed="false"><span aria-hidden="true">◉</span><b data-privacy-label>显示金额</b></button><a class="plan-today-link" href="/stocks">返回跟踪池 <span>→</span></a></div>
+</header>
+
+<section class="today-body stock-detail-body">
+  {% if stock_message %}<div class="feedback-message success">{{ stock_message }}</div>{% endif %}
+  {% if stock_error %}<div class="feedback-message error" role="alert">{{ stock_error }}</div>{% endif %}
+
+  <section class="stock-dossier-hero stage-{{ stock.runtime_stage }}">
+    <div><span class="research-stage">{{ stock.runtime_stage_label }}</span><h2>{{ stock.theme or '尚未设置题材标签' }}</h2><p>{{ stock.initial_thesis or '尚未填写长期关注逻辑，可以在下方研究框架中补充。' }}</p></div>
+    <dl><div><dt>当前阶段</dt><dd>{{ stock.runtime_stage_label }}</dd></div><div><dt>跟踪状态</dt><dd>{{ stock.status_label }}</dd></div><div><dt>最新记录</dt><dd>{{ stock.latest_observation.trade_date if stock.latest_observation else '尚无' }}</dd></div></dl>
+  </section>
+
+  {% if stock.daily_plan_item %}<a class="stock-plan-linked" href="/review-plan?date={{ planning.plan_date }}#daily-plan-panel"><span>当前交易计划</span><b>{{ planning.plan_date }} · {{ stock.daily_plan_item.planned_action }} · {{ stock.daily_plan_item.status_label }}</b><small>已关联，点击查看完整计划和执行状态 →</small></a>
+  {% else %}<details class="stock-plan-promotion">
+    <summary><span>＋</span><div><b>升级到 {{ planning.plan_date }} 交易计划</b><small>机会接近时再加入，不改变历史观察记录</small></div><em>制定条件</em></summary>
+    <form class="stock-plan-promotion-form" method="post" action="/stocks/{{ stock.ticker }}/plan">
+      <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="trade_date" value="{{ planning.plan_date }}">
+      <div class="stock-plan-primary-fields">
+        <label><span>所属题材</span><input name="theme" value="{{ stock.theme or '' }}" maxlength="60"></label>
+        <label><span>计划动作</span><select name="planned_action">{% for action in daily_plan.plan_actions %}<option value="{{ action }}">{{ action }}</option>{% endfor %}</select></label>
+      </div>
+      <label class="stock-plan-rationale"><span>重点关注理由</span><input name="rationale" maxlength="500" required placeholder="为什么在这个交易日重点关注它"></label>
+      <div class="stock-plan-conditions">
+        <label><span>触发条件</span><textarea name="trigger_condition" rows="2" maxlength="500" required placeholder="满足什么条件才允许执行"></textarea></label>
+        <label class="invalid"><span>不做／失效条件</span><textarea name="invalidation_condition" rows="2" maxlength="500" required placeholder="出现什么情况立即放弃">{{ stock.invalidation_condition or '' }}</textarea></label>
+      </div>
+      <div class="stock-plan-form-actions"><small>加入后可在交易日档案中继续维护和记录执行状态</small><button class="primary-button" type="submit">确认加入计划</button></div>
+    </form>
+  </details>{% endif %}
+
+  <div id="stock-market-data" class="async-data-region stock-market-data-region"
+       data-async-src="/stocks/{{ stock.ticker }}/market" aria-live="polite" aria-busy="true">
+    <div class="async-region-loader" role="status"><span class="loader-spinner" aria-hidden="true"></span><b>正在读取 {{ stock.stock_name }} 的近期行情</b><small>研究档案已经打开，收盘、量能、均线和最近 20 个交易日随后显示</small></div>
+  </div>
+
+  <article class="panel stock-financials-panel">
+    <div class="panel-title"><div><span class="section-index">财</span><div><h2>财务指标</h2><p>近8年营收/净利润趋势与最新一期财务健康度</p></div></div></div>
+    <div id="stock-financials-data" class="async-data-region"
+         data-async-src="/stocks/{{ stock.ticker }}/financials" aria-live="polite" aria-busy="true">
+      <div class="async-region-loader" role="status"><span class="loader-spinner" aria-hidden="true"></span><b>正在读取财务报表</b><small>营收、净利润、增长率等指标随后显示</small></div>
+    </div>
+  </article>
+
+  <div class="stock-detail-grid">
+    <article class="panel research-framework-panel">
+      <div class="panel-title"><div><span class="section-index">01</span><div><h2>长期研究框架</h2><p>记录逻辑、催化和失效条件，避免事后修改当时判断</p></div></div></div>
+      <form class="research-framework-form" method="post" action="/stocks/{{ stock.ticker }}/profile">
+        <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="thscode" value="{{ stock.thscode }}">
+        <div class="research-profile-row"><label><span>股票名称</span><input name="stock_name" value="{{ stock.stock_name }}" maxlength="40" required></label><label><span>题材与标签</span><input name="theme" value="{{ stock.theme or '' }}" maxlength="80"></label></div>
+        <label><span>核心关注逻辑</span><textarea name="initial_thesis" rows="3" maxlength="2000">{{ stock.initial_thesis or '' }}</textarea></label>
+        <label><span>潜在催化</span><textarea name="catalysts" rows="2" maxlength="1500">{{ stock.catalysts or '' }}</textarea></label>
+        <label><span>主要风险</span><textarea name="risk_factors" rows="2" maxlength="1500">{{ stock.risk_factors or '' }}</textarea></label>
+        <label class="invalid"><span>逻辑失效条件</span><textarea name="invalidation_condition" rows="2" maxlength="1500">{{ stock.invalidation_condition or '' }}</textarea></label>
+        <button class="secondary-button" type="submit">保存研究框架</button>
+      </form>
+    </article>
+
+    <article class="panel tracking-state-panel">
+      <div class="panel-title"><div><span class="section-index">02</span><div><h2>跟踪状态</h2><p>持仓与计划阶段由系统自动判断</p></div></div></div>
+      <form method="post" action="/stocks/{{ stock.ticker }}/status" class="tracking-state-form">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <label><span>维护状态</span><select name="status">{% for value,label in status_options %}<option value="{{ value }}" {% if stock.tracking_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label><span>变更日期</span><input type="date" name="change_date" value="{{ today_date }}" required></label>
+        <label><span>变更原因</span><textarea name="reason" rows="3" maxlength="600" placeholder="归档时必填；重新跟踪时会成为新周期的起点"></textarea></label>
+        <button class="secondary-button" type="submit">更新跟踪状态</button>
+      </form>
+      <div class="tracking-cycles"><h3>跟踪周期</h3>{% for cycle in stock.cycles %}<div><span class="{{ cycle.status }}"></span><b>{{ cycle.started_date }}{% if cycle.ended_date %} → {{ cycle.ended_date }}{% else %} → 至今{% endif %}</b><p>{{ cycle.start_reason }}{% if cycle.end_reason %}<em>结束：{{ cycle.end_reason }}</em>{% endif %}</p></div>{% endfor %}</div>
+    </article>
+  </div>
+
+  <article class="panel daily-observation-panel">
+    <div class="panel-title"><div><span class="section-index">03</span><div><h2>记录</h2><p>和专业看盘里的“记录”是同一份；判断字段可以不填</p></div></div>{% if stock.latest_observation %}<span class="latest-observation-badge">最近 {{ stock.latest_observation.trade_date }}</span>{% endif %}</div>
+    <form method="post" action="/stocks/{{ stock.ticker }}/observations" class="daily-observation-form">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <div class="observation-controls"><label><span>记录日期</span><input type="date" name="trade_date" value="{{ today_date }}" required></label><label><span>逻辑变化</span><select name="thesis_change"><option value="">不填</option>{% for value,label in thesis_change_options %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label><label><span>标签</span><input name="tags" maxlength="220" placeholder="放量、突破、承接、弱于题材…"></label></div>
+      <label><span>记录内容</span><textarea name="observation_text" rows="4" maxlength="2500" required placeholder="先写事实，再写判断；不要只记录涨跌结果"></textarea></label>
+      <div class="observation-two-column"><label><span>下一步等待的信号</span><textarea name="next_signal" rows="3" maxlength="1500" placeholder="达到什么条件才升级到今日计划或采取操作"></textarea></label><label class="risk"><span>风险与失效条件变化</span><textarea name="risk_note" rows="3" maxlength="1500"></textarea></label></div>
+      <div class="observation-actions"><small>每次保存新增一条；选了过去的日期会记在那天收盘。</small><button class="primary-button" type="submit">保存记录</button></div>
+    </form>
+  </article>
+
+  <div class="stock-detail-grid lower">
+    <article class="panel stock-timeline-panel">
+      <div class="panel-title"><div><span class="section-index">04</span><div><h2>完整决策时间线</h2><p>按天排列：计划 → 记录 → 成交 → 复盘</p></div></div><span class="timeline-count">{{ timeline_days|sum(attribute="items", start=[])|length }} 条</span></div>
+      {% if timeline_days %}<div class="stock-research-timeline">{% for day in timeline_days %}<h3 class="timeline-day-head">{{ day.date }}</h3>{% for item in day['items'] %}<section class="timeline-item kind-{{ item.kind }}"><time>{% if item.time_label|length > 10 %}{% if item.time_label[:10] != item.date %}<small>记录于 {{ item.time_label[5:] }}</small>{% else %}{{ item.time_label[11:] }}{% endif %}{% endif %}</time><i></i><div><header><span>{{ item.kind_label }}</span><b>{{ item.title }}</b>{% if item.tags %}<em>{{ item.tags }}</em>{% endif %}</header>{% if item.content %}<p>{{ item.content }}</p>{% endif %}{% if item.kind == 'trade' %}<dl class="timeline-trade-facts"><span data-sensitive-value>{{ item.quantity }} 股 × {{ '%.3f'|format(item.price) }}</span><span data-sensitive-value>费用 ¥{{ item.fee|money }}</span></dl>{% elif item.price %}<dl><span>记录价格 {{ '%.3f'|format(item.price) }}</span>{% if item.position_pct is not none %}<span>仓位 {{ '%.1f'|format(item.position_pct) }}%</span>{% endif %}</dl>{% endif %}{% if item.detail %}<small>{% if item.kind == 'intraday' %}下一步信号{% else %}后续／依据{% endif %}：{{ item.detail }}</small>{% endif %}{% if item.risk %}<small class="risk">{% if item.kind == 'intraday' %}风险{% else %}风险／改进{% endif %}：{{ item.risk }}</small>{% endif %}{% if item.related_notes %}<div class="timeline-related-notes">{% for note in item.related_notes %}<p><b>{% if note.time_label|length > 10 %}{% if note.time_label[:10] != item.date %}{{ note.time_label[5:] }}{% else %}{{ note.time_label[11:] }}{% endif %}{% endif %} {{ note.title }}：</b>{{ note.content }}</p>{% endfor %}</div>{% endif %}</div></section>{% endfor %}{% endfor %}</div>{% else %}<div class="research-empty compact"><span>○</span><div><b>尚无时间线记录</b><small>保存一条记录后会从这里开始积累。</small></div></div>{% endif %}
+    </article>
+  </div>
+  <p class="research-source-note">公开行情事实来自本地 DuckDB；交易计划、盘中判断、成交和复盘来自本系统原始记录。市场结果不替代对决策过程的评价。</p>
+</section>
+{% endblock %}

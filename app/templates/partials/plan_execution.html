@@ -1,0 +1,67 @@
+{% import "partials/_quote_link.html" as ql with context %}
+<article class="panel plan-execution-panel" id="plan-execution-panel" aria-label="今日计划执行">
+  <div class="panel-title">
+    <div><span class="section-index">03</span><div><h2>今日计划执行</h2><p>{{ daily_plan.trade_date }} · 盘中只确认和记录状态</p></div></div>
+    {% if daily_plan.is_published %}<a class="panel-link" href="/review-plan">编辑完整计划 →</a>{% else %}<span class="plan-publish-state">未发布</span>{% endif %}
+  </div>
+
+  {% if execution_error %}<div class="plan-form-error" role="alert"><b>没有更新</b><span>{{ execution_error }}</span></div>{% endif %}
+
+  {% if daily_plan.is_published %}
+    <div class="execution-summary">
+      <div><small>市场判断</small><b>{{ daily_plan.market_view }}</b></div>
+      <div><small>仓位上限</small><b>{{ daily_plan.position_limit_pct }}%</b></div>
+      <div><small>计划股票</small><b>{{ daily_plan.item_count }}</b></div>
+      <div><small>执行进度</small><b>{{ daily_plan.executed_count }}/{{ daily_plan.item_count }}</b><span>已执行</span></div>
+    </div>
+    {% if daily_plan.focus_theme_list %}<div class="execution-themes"><small>关注方向</small>{% for theme in daily_plan.focus_theme_list %}<span>{{ theme }}</span>{% endfor %}</div>{% endif %}
+    <div class="execution-notes">
+      <p class="playbook"><small><i>→</i><b>执行剧本</b>核心操作思路</small><span>{{ daily_plan.strategy_note or '尚未填写' }}</span></p>
+      <p class="risk"><small><i>!</i><b>风险警戒</b>禁止事项与仓位约束</small><span>{{ daily_plan.risk_note or '尚未填写' }}</span></p>
+    </div>
+    <div class="execution-watchlist">
+      {% for item in daily_plan["items"] %}
+        <article class="execution-item status-{{ item.status }}">
+          {% set auction = daily_plan_auction.get(item.ticker) if daily_plan_auction else None %}
+          {% if item.ticker %}
+          <a class="execution-stock" href="{{ ql.quote_href(item.ticker, '计划执行') }}" title="在专业看盘中查看 {{ item.name }} 的 K 线">
+            <span class="execution-action">{{ item.planned_action }}</span>
+            <b>{{ item.name }}</b>
+            <small>{{ item.ticker or item.thscode or '未填写代码' }}</small>
+            {% if item.theme %}<span class="execution-theme-tag">{{ item.theme }}</span>{% endif %}
+            {% if auction %}
+            <span class="execution-auction {{ 'up' if auction.pct and auction.pct > 0 else 'down' if auction.pct and auction.pct < 0 else '' }}" title="{{ auction.label }}，来自同花顺集合竞价/行情数据">{{ auction.label }} {{ '%.2f'|format(auction.price) }}{% if auction.pct is not none %}<em>{{ '+' if auction.pct > 0 else '' }}{{ '%.2f'|format(auction.pct) }}%</em>{% endif %}</span>
+            {% endif %}
+          </a>
+          {% else %}
+          <div class="execution-stock">
+            <span class="execution-action">{{ item.planned_action }}</span>
+            <b>{{ item.name }}</b>
+            <small>{{ item.ticker or item.thscode or '未填写代码' }}</small>
+            {% if item.theme %}<span class="execution-theme-tag">{{ item.theme }}</span>{% endif %}
+          </div>
+          {% endif %}
+          <div class="execution-trigger rationale"><small><i aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.6l1.3 2.7 2.9.4-2.1 2 .5 2.9L8 10.2l-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="currentColor" stroke="none" transform="translate(0 .4)"/></svg></i>关注理由</small><span>{{ item.rationale or '尚未填写' }}</span></div>
+          <div class="execution-trigger"><small><i aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.8 8.2l2.2 2.2 4.2-4.6"/></svg></i>满足后考虑执行</small><span>{{ item.trigger_condition or '尚未填写' }}</span></div>
+          <div class="execution-trigger invalid"><small><i aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/></svg></i>出现即放弃</small><span>{{ item.invalidation_condition or '尚未填写' }}</span></div>
+          <form class="execution-status-control" method="post" action="/today/watchlist/{{ item.item_id }}/status" hx-post="/today/watchlist/{{ item.item_id }}/status" hx-target="#plan-execution-panel" hx-swap="outerHTML">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+            <input type="hidden" name="trade_date" value="{{ daily_plan.trade_date }}">
+            <small><i></i>执行状态</small>
+            <select name="status" onchange="this.form.requestSubmit()" aria-label="{{ item.name }}执行状态">
+              {% for value, label in daily_plan.watch_statuses %}<option value="{{ value }}" {% if value == item.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </form>
+        </article>
+      {% else %}
+        <div class="execution-empty"><b>计划已发布，但没有计划股票</b><span>可以只保留仓位与风险约束，或前往复盘与计划页面补充关注清单。</span></div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="plan-not-published">
+      <span>P</span>
+      <div><b>今日计划执行 · {{ daily_plan.trade_date }} 尚无已发布计划</b><p>{% if daily_plan.plan_saved %}目前保存的是草稿，发布后才会出现在这里。{% else %}请在复盘完成后，为该交易日建立并发布计划。{% endif %}</p></div>
+      <a class="plan-empty-link" href="/review-plan"><span>制定计划</span><i>→</i></a>
+    </div>
+  {% endif %}
+</article>

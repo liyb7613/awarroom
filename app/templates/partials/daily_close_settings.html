@@ -1,0 +1,60 @@
+{% set job = daily_close.job %}
+<article id="daily-close-settings" class="panel daily-close-settings {{ job.status if job else 'idle' }}"
+         {% if daily_close.running %}hx-get="/settings/daily-close/status" hx-trigger="load delay:2s" hx-target="this" hx-swap="outerHTML"{% endif %}
+         aria-live="polite">
+  <div class="panel-title">
+    <div><span class="section-index">01</span><div><h2>日终数据结算</h2><p>收盘快照 · 行情同步 · 覆盖校验 · 趋势预计算</p></div></div>
+    <span class="daily-close-badge {{ job.status if job else 'idle' }}">{{ daily_close.status_label }}</span>
+  </div>
+
+  {% if action_message %}<div class="daily-close-message">{{ action_message }}</div>{% endif %}
+
+  <div class="daily-close-layout">
+    <div class="daily-close-primary">
+      <div class="daily-close-state">
+        <span class="daily-close-orbit" aria-hidden="true"><i></i></span>
+        <div>
+          <small>当前阶段</small>
+          <b>{{ daily_close.stage_label }}</b>
+          <p>{{ daily_close.stage_note }}</p>
+        </div>
+      </div>
+
+      <div class="daily-close-steps" aria-label="日终结算阶段">
+        {% for step in daily_close.steps %}
+          <div class="{{ step.state }}"><span>{{ '%02d'|format(loop.index) }}</span><p><b>{{ step.label }}</b><small>{{ step.note }}</small></p></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <aside class="daily-close-meta">
+      <div><small>交易日</small><b>{{ job.trade_date if job else '—' }}</b><span>结算交易日</span></div>
+      <div><small>本地日线</small><b>{{ job.source_last_date if job and job.source_last_date else '—' }}</b><span>行情库最新日线</span></div>
+      <div><small>同步方式</small><b>{{ job.sync_decision if job and job.sync_decision else '—' }}</b><span>增量同步决策</span></div>
+      <div><small>尝试次数</small><b>{{ job.attempt_count if job else 0 }}</b><span>当日执行次数</span></div>
+    </aside>
+  </div>
+
+  {% if job and job.error %}<div class="daily-close-error"><b>需要处理</b><span>{{ job.error }}</span></div>{% endif %}
+
+  <div class="daily-close-actions">
+    <div>
+      <small>最近更新</small>
+      <span>{{ job.updated_at if job else '尚未执行日终任务' }}</span>
+    </div>
+    {% if market_cache_writable %}
+    <form method="post" action="/settings/daily-close"
+          hx-post="/settings/daily-close" hx-target="#daily-close-settings" hx-swap="outerHTML">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <button type="submit" {% if daily_close.running or (job and job.status == 'complete') %}disabled{% endif %}>
+        {% if daily_close.running %}<span class="button-spinner"></span>正在结算
+        {% elif job and job.status == 'complete' %}今日已完成
+        {% elif job and job.status in ['pending', 'failed', 'not_ready'] %}重新执行
+        {% else %}立即执行日终结算{% endif %}
+      </button>
+    </form>
+    {% else %}
+    <p class="settings-inline-note">行情数据由主账户负责同步，本实例只读，无需执行日终结算——打开页面时会自动读取最新数据。</p>
+    {% endif %}
+  </div>
+</article>

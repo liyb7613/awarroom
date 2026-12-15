@@ -1,0 +1,101 @@
+<article id="{{ intraday_panel_id }}" class="panel intraday-panel intraday-workbench"
+         hx-get="{{ intraday_endpoint }}?date={{ intraday.trade_date }}"
+         hx-trigger="intradayChanged from:body" hx-swap="outerHTML">
+  <div class="panel-title intraday-heading">
+    <div><span class="section-index">{{ intraday_section_index }}</span><div><h2>盘中记录</h2><p>{{ intraday.trade_date }} · 决策过程与执行轨迹</p></div></div>
+    <div class="intraday-summary" aria-label="盘中记录摘要">
+      <span><b>{{ intraday.event_count }}</b>条记录</span>
+      {% if intraday.pending_count %}<span class="pending"><b>{{ intraday.pending_count }}</b>条待补充</span>{% endif %}
+    </div>
+  </div>
+
+  {% if intraday_message %}<div class="feedback-message success">{{ intraday_message }}</div>{% endif %}
+  {% if intraday_error %}<div class="feedback-message error" role="alert">{{ intraday_error }}</div>{% endif %}
+
+  {% if not intraday_readonly %}<details class="intraday-compose" {% if intraday_error or intraday.event_count == 0 %}open{% endif %}>
+    <summary><span>＋</span><b>快速记一条</b><small>股票可不填，先记下判断再补充细节</small></summary>
+    <form method="post" action="{{ intraday_endpoint }}"
+          hx-post="{{ intraday_endpoint }}" hx-target="#{{ intraday_panel_id }}" hx-swap="outerHTML">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <input type="hidden" name="trade_date" value="{{ intraday.trade_date }}">
+      <label><span>时间</span><input type="time" name="occurred_time" value="{{ intraday.default_time }}" required></label>
+      <label><span>类型</span><select name="event_type">{% for value, label in intraday.event_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+      <label class="stock-picker" data-stock-picker><span>股票（可选）</span>
+        <input type="text" data-stock-picker-input placeholder="代码 / 名称 / 拼音缩写" autocomplete="off">
+        <div class="stock-picker-results" data-stock-picker-results hidden></div>
+        <input type="hidden" name="stock_name" data-stock-picker-name>
+        <input type="hidden" name="ticker" data-stock-picker-ticker>
+      </label>
+      <label class="intraday-content-input"><span>观察、操作或当时的想法</span><textarea name="content" maxlength="1000" rows="2" required placeholder="发生了什么？你当时如何判断？"></textarea></label>
+      <button class="primary-button" type="submit">保存记录</button>
+    </form>
+  </details>{% else %}<div class="intraday-readonly-note">该交易日尚未发生，计划可以提前制定，盘中记录将在交易日开始后开放。</div>{% endif %}
+
+  {% if intraday.events %}
+  <ol class="intraday-timeline" aria-label="{{ intraday.trade_date }} 盘中决策时间线">
+    {% for event in intraday.events %}
+    <li class="intraday-event event-{{ event.event_type }} {{ 'tone-' ~ event.action_tone if event.action_tone else '' }} {{ 'needs-detail' if event.needs_detail else '' }}">
+      <time datetime="{{ event.occurred_iso }}" {% if event.supplement_time_label %}title="原记录时间 {{ event.occurred_time }}"{% endif %}>{{ event.display_time }}{% if event.supplement_time_label %}<small>{{ event.supplement_time_label }}</small>{% endif %}</time>
+      <i class="event-node" aria-hidden="true"></i>
+      <div class="event-card">
+        <header>
+          <div class="event-badges">
+            <span class="event-type">{{ event.event_type_label }}</span>
+            <span class="event-source">{{ event.source_label }}</span>
+            <span class="event-scope scope-{{ event.plan_scope }}">{{ event.plan_scope_label }}</span>
+          </div>
+          {% if event.needs_detail %}<span class="detail-needed">待补充想法</span>{% endif %}
+        </header>
+        {% if event.stock_name or event.symbol %}<div class="event-stock"><b>{{ event.stock_name or '未命名股票' }}</b>{% if event.symbol %}<span>{{ event.symbol }}</span>{% endif %}</div>{% endif %}
+        {% for note in event.related_notes or [] %}<p class="event-earlier-note"><b>{{ note.supplement_time_label or note.occurred_time }} 的想法：</b>{{ note.content }}</p>{% endfor %}
+        {% if event.system_note %}<p class="event-system-note">{{ event.system_note }}</p>{% endif %}
+        {% if event.content %}<p class="event-content">{{ event.content }}</p>{% elif event.needs_detail %}<p class="event-content empty">补上当时为什么触发、执行或放弃，盘后才有可复盘的依据。</p>{% endif %}
+        {% if event.action != '未标记' or event.price is not none or event.position_pct is not none %}
+        <div class="event-facts">
+          {% if event.action != '未标记' %}<span>动作 <b>{{ event.action }}</b></span>{% endif %}
+          {% if event.price is not none %}<span>价格 <b>{{ '%.3f'|format(event.price)|trim('0')|trim('.') }}</b></span>{% endif %}
+          {% if event.position_pct is not none %}<span>仓位 <b>{{ '%g'|format(event.position_pct) }}%</b></span>{% endif %}
+        </div>
+        {% endif %}
+        {% if event.formal_execution %}
+        <div class="formal-execution-linked"><span>✓ 已登记正式成交</span><b>{{ event.formal_execution.side_label }} {{ event.formal_execution.quantity }} 股 × {{ '%.3f'|format(event.formal_execution.price) }}</b><a href="/portfolio#trade-ledger">查看账本</a></div>
+        {% elif not intraday_readonly and (event.action in ['买入', '卖出', '加仓', '减仓'] or event.event_type == 'operation') and event.symbol %}
+        <details class="formal-execution-form">
+          <summary>登记正式成交</summary>
+          <form method="post" action="/portfolio/trades">
+            <input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="account_id" value="main"><input type="hidden" name="trade_date" value="{{ intraday.trade_date }}"><input type="hidden" name="source_type" value="intraday"><input type="hidden" name="source_event_id" value="{{ event.event_id }}"><input type="hidden" name="return_to" value="{{ '/?archive_date=' ~ intraday.trade_date ~ '#today-intraday-panel' if intraday_panel_id == 'today-intraday-panel' else '/review-plan?date=' ~ intraday.trade_date ~ '#review-intraday-panel' }}">
+            <input type="hidden" name="stock_name" value="{{ event.stock_name }}"><input type="hidden" name="ticker" value="{{ event.symbol }}"><input type="hidden" name="rationale" value="{{ event.content }}">
+            <label><span>方向</span><select name="side"><option value="buy" {% if event.action in ['买入','加仓'] %}selected{% endif %}>买入</option><option value="sell" {% if event.action in ['卖出','减仓'] %}selected{% endif %}>卖出</option></select></label>
+            <label><span>时间</span><input type="time" name="occurred_time" value="{{ event.occurred_time }}" required></label><label><span>成交数量</span><input type="number" name="quantity" min="1" step="1" required></label><label><span>成交价格</span><input type="number" name="price" min="0.001" step="0.001" value="{{ event.price if event.price is not none else '' }}" required></label><input type="hidden" name="other_fee" value="0">
+            <button class="primary-button" type="submit">确认写入成交账本</button>
+          </form>
+        </details>
+        {% endif %}
+        {% if not intraday_readonly %}<details class="event-editor">
+          <summary>{{ '补充执行细节' if event.needs_detail else '编辑记录' }}</summary>
+          <form method="post" action="{{ intraday_endpoint }}/{{ event.event_id }}"
+                hx-post="{{ intraday_endpoint }}/{{ event.event_id }}" hx-target="#{{ intraday_panel_id }}" hx-swap="outerHTML">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+            <input type="hidden" name="trade_date" value="{{ intraday.trade_date }}">
+            <label><span>时间</span><input type="time" name="occurred_time" value="{{ event.occurred_time }}" required></label>
+            <label><span>动作</span><select name="action">{% for action in intraday.actions %}<option value="{{ action }}" {% if action == event.action %}selected{% endif %}>{{ action }}</option>{% endfor %}</select></label>
+            <label><span>成交/观察价</span><input type="number" name="price" min="0.001" step="0.001" value="{{ event.price if event.price is not none else '' }}" placeholder="可选"></label>
+            <label><span>操作后仓位</span><input type="number" name="position_pct" min="0" max="100" step="0.1" value="{{ event.position_pct if event.position_pct is not none else '' }}" placeholder="%"></label>
+            <label class="event-editor-content"><span>当时的想法 / 补充说明</span><textarea name="content" maxlength="1000" rows="3" {% if event.source_type == 'manual' %}required{% endif %}>{{ event.content }}</textarea></label>
+            <div class="event-editor-actions">
+              <button class="primary-button" type="submit">保存修改</button>
+              {% if event.source_type == 'manual' %}<button class="danger-button" type="submit" formaction="{{ intraday_endpoint }}/{{ event.event_id }}/delete" hx-post="{{ intraday_endpoint }}/{{ event.event_id }}/delete" hx-confirm="确定删除这条手动记录吗？">删除</button>{% endif %}
+            </div>
+          </form>
+        </details>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="timeline-empty">
+    <span class="timeline-axis"><i></i><i></i><i></i></span>
+    <div><b>这一天还没有盘中记录</b><p>可以记录市场变化、临时观察或实际操作；关注清单的触发、执行和放弃也会自动进入这里。</p></div>
+  </div>
+  {% endif %}
+</article>
